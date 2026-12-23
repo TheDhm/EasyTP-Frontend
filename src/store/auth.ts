@@ -1,6 +1,7 @@
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
 import apiClient from '@/lib/api';
+import { queryClient } from '@/lib/react-query';
 import type { User, LoginRequest, SignupRequest, APIError } from '@/types/api';
 
 interface AuthState {
@@ -131,7 +132,8 @@ export const useAuthStore = create<AuthState>()(
 
       logout: () => {
         // Call API logout in background (don't await)
-        apiClient.logout(get().refreshToken).catch(console.error);
+        // localStorage first: another tab may have rotated the token this tab remembers.
+        apiClient.logout(localStorage.getItem('refresh_token') ?? get().refreshToken).catch(console.error);
 
         // Clear state immediately
         set({
@@ -150,11 +152,17 @@ export const useAuthStore = create<AuthState>()(
       refreshAuth: async (): Promise<boolean> => {
         // localStorage, not this tab's in-memory state: refresh tokens are single-use
         // (rotated and revoked on every refresh), and another tab may have rotated it.
-        const refreshToken = localStorage.getItem('refresh_token') ?? get().refreshToken;
+        const refreshToken = localStorage.getItem('refresh_token');
+        if (!refreshToken) {
+          // Another tab logged out: follow it, don't revive the session from memory.
+          get().logout();
+          return false;
+        }
         try {
-          if (!refreshToken) return false;
-
           const response = await apiClient.refreshToken({ refresh: refreshToken });
+
+          // Logged out while the request was in flight: drop the new tokens.
+          if (localStorage.getItem('refresh_token') !== refreshToken) return false;
 
           set({
             accessToken: response.access,
@@ -176,7 +184,10 @@ export const useAuthStore = create<AuthState>()(
             set({ refreshToken: latest, accessToken: localStorage.getItem('access_token') });
             return true;
           }
-          // Refresh failed, logout user
+          // Network errors and throttling are not a reason to log out (it deletes a
+          // guest's account and files): rethrow so React Query retries.
+          if ((error as APIError).status !== 401) throw error;
+          // Token rejected, logout user
           get().logout();
           return false;
         }
@@ -208,3 +219,13 @@ export const useAuthStore = create<AuthState>()(
     }
   )
 );
+
+// Cached API data (lab passwords, file lists) belongs to one user: drop it when the user changes.
+useAuthStore.subscribe((state, prev) => {
+  if (state.user?.id !== prev.user?.id) queryClient.clear();
+});
+
+// Follow logins, logouts and token rotations made in other tabs.
+window.addEventListener('storage', (event) => {
+  if (event.key === 'auth-storage' && event.newValue) useAuthStore.persist.rehydrate();
+});
