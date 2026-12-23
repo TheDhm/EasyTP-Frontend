@@ -53,8 +53,8 @@ export const useApps = () => {
         status: appData.status || (appData.deployment_status ? 'running' : 'stopped'),
       }));
 
-      // Fast polling (400ms) during startup, slower (15s) when stable
-      return hasTransitionalApps(apps as App[]) ? 400 : 15000;
+      // Fast polling (1s) during startup, slower (15s) when stable
+      return hasTransitionalApps(apps as App[]) ? 1000 : 15000;
     },
     select: (data: AppsResponse) => {
       // Transform the apps object to an array with new status fields
