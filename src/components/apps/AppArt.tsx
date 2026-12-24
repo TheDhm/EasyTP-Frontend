@@ -18,23 +18,15 @@ export function CircuitArt({ className }: { className?: string }) {
 
 export function PinballArt({ className }: { className?: string }) {
   return (
-    <svg viewBox="0 0 320 180" fill="none" stroke="currentColor" strokeWidth="5" strokeLinecap="round" strokeLinejoin="round" className={className} aria-hidden>
-      {/* Table lying on its side: plunger lane on the left, flippers on the right */}
-      <path d="M50 14h196a44 44 0 0 1 44 44v64a44 44 0 0 1-44 44H50a24 24 0 0 1-24-24V38a24 24 0 0 1 24-24z" fill="currentColor" fillOpacity="0.1" />
-      <path d="M26 142h150" />
-      <g fill="currentColor" fillOpacity="0.2">
-        <circle cx="84" cy="54" r="21" />
-        <circle cx="96" cy="108" r="17" />
-        <circle cx="146" cy="76" r="24" />
-      </g>
-      <g fill="currentColor" stroke="none">
-        <circle cx="84" cy="54" r="7" />
-        <circle cx="96" cy="108" r="6" />
-        <circle cx="146" cy="76" r="8" />
-        <circle cx="206" cy="56" r="10" />
-      </g>
-      <path d="M176 66l14-5" strokeDasharray="1 11" />
-      <path d="M216 34l34 34M216 146l34-34" strokeWidth="13" />
+    <svg viewBox="6 10 108 152" fill="none" stroke="currentColor" strokeWidth="5" strokeLinecap="round" strokeLinejoin="round" className={className} aria-hidden>
+      {/* Arched table, open at the bottom: three bumpers, the ball, left flipper at rest, right mid-swing */}
+      <path d="M30 140l-14-10V62a44 44 0 0 1 88 0v68l-14 10" />
+      <circle cx="60" cy="52" r="10" fill="currentColor" fillOpacity="0.2" />
+      <circle cx="42" cy="80" r="10" fill="currentColor" fillOpacity="0.2" />
+      <circle cx="78" cy="80" r="10" fill="currentColor" fillOpacity="0.2" />
+      <circle cx="64" cy="110" r="6" fill="currentColor" stroke="none" />
+      <path d="M32.1 145.9L51.0 154.0L35.9 140.1z" fill="currentColor" strokeWidth="7.0" />
+      <path d="M87.8 140.0L69.0 133.0L84.2 146.0z" fill="currentColor" strokeWidth="7.0" />
     </svg>
   );
 }
