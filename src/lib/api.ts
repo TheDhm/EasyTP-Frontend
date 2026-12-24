@@ -1,4 +1,5 @@
 import type {
+  App,
   AuthResponse,
   LoginRequest,
   SignupRequest,
@@ -44,7 +45,7 @@ class APIClient {
       if (!response.ok) {
         const errorData = await response.json().catch(() => ({}));
         const error: APIError = {
-          message: errorData.message || response.statusText || 'An error occurred',
+          message: errorData.message || errorData.error || response.statusText || 'An error occurred',
           status: response.status,
           details: errorData,
         };
@@ -108,8 +109,8 @@ class APIClient {
   }
 
   // Core endpoints
-  async getLanding(): Promise<any> {
-    return this.request<any>('/');
+  async getLanding(): Promise<unknown> {
+    return this.request<unknown>('/');
   }
 
   async getDashboard(): Promise<DashboardResponse> {
@@ -120,8 +121,9 @@ class APIClient {
     return this.request<AppsResponse>('/apps/');
   }
 
-  async startApp(appName: string): Promise<void> {
-    return this.request<void>(`/start/${appName}/`, {
+  // Responds with the first deployment status (novnc_url, message, stages)
+  async startApp(appName: string): Promise<Partial<App> | undefined> {
+    return this.request<Partial<App> | undefined>(`/start/${appName}/`, {
       method: 'POST',
     });
   }
@@ -158,7 +160,7 @@ class APIClient {
     if (!response.ok) {
       const errorData = await response.json().catch(() => ({}));
       throw {
-        message: errorData.message || 'Upload failed',
+        message: errorData.message || errorData.error || 'Upload failed',
         status: response.status,
         details: errorData,
       } as APIError;
@@ -197,7 +199,7 @@ class APIClient {
     if (!response.ok) {
       const errorData = await response.json().catch(() => ({}));
       throw {
-        message: errorData.message || 'Delete failed',
+        message: errorData.message || errorData.error || 'Delete failed',
         status: response.status,
         details: errorData,
       } as APIError;

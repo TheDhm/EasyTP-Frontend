@@ -7,11 +7,9 @@ interface LayoutProps {
 
 export function Layout({ children }: LayoutProps) {
   return (
-    <div className="min-h-screen bg-gray-50 dark:bg-gray-900">
+    <div className="min-h-svh">
       <Header />
-      <main className="container mx-auto px-4 sm:px-6 lg:px-8 pt-16">
-        {children}
-      </main>
+      <main className="mx-auto max-w-6xl px-4 pt-16 sm:px-6">{children}</main>
     </div>
   );
 }

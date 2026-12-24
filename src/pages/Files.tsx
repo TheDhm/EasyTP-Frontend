@@ -1,10 +1,8 @@
 import { useState } from 'react';
-import { Link } from 'react-router-dom';
 import { useQueryClient } from '@tanstack/react-query';
 import { queryKeys } from '@/lib/react-query';
-import { Layout } from '@/components/layout/Layout';
 import { Card } from '@/components/ui/card';
-import { Button } from '@/components/ui/button';
+import { Button, buttonVariants } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { useFiles, useUploadFile, useDownloadFile, useDeleteFile } from '@/hooks/use-api';
 import {
@@ -16,12 +14,11 @@ import {
   Image,
   Archive,
   Loader2,
-  AlertCircle,
-  HardDrive,
   Search,
   ArrowLeft,
   Trash2,
-  RefreshCw
+  RefreshCw,
+  ChevronRight
 } from 'lucide-react';
 import {
   AlertDialog,
@@ -35,6 +32,58 @@ import {
   AlertDialogTrigger,
 } from '@/components/ui/alert-dialog';
 import type { FileItem } from '@/types/api';
+
+const FileIcon = ({ fileName, isDirectory }: { fileName: string; isDirectory: boolean }) => {
+  if (isDirectory) return <Folder className="size-5 shrink-0 fill-current text-primary" aria-hidden />;
+
+  let Icon = File;
+  switch (fileName.split('.').pop()?.toLowerCase()) {
+    case 'txt':
+    case 'md':
+    case 'json':
+      Icon = FileText;
+      break;
+    case 'jpg':
+    case 'jpeg':
+    case 'png':
+    case 'gif':
+    case 'svg':
+      Icon = Image;
+      break;
+    case 'zip':
+    case 'tar':
+    case 'gz':
+    case 'rar':
+      Icon = Archive;
+      break;
+  }
+  return <Icon className="size-5 shrink-0 text-muted-foreground" aria-hidden />;
+};
+
+// The transparent file input covers the button and takes its clicks and focus
+const UploadButton = ({
+  onChange,
+  disabled,
+  isPending,
+}: {
+  onChange: (event: React.ChangeEvent<HTMLInputElement>) => void;
+  disabled: boolean;
+  isPending: boolean;
+}) => (
+  <div className="relative w-fit rounded-full focus-within:ring-[3px] focus-within:ring-ring/50">
+    <input
+      type="file"
+      aria-label="Upload file"
+      onChange={onChange}
+      className="absolute inset-0 z-10 h-full w-full cursor-pointer opacity-0 disabled:cursor-not-allowed"
+      disabled={disabled}
+    />
+    <Button disabled={disabled} tabIndex={-1} aria-hidden>
+      {isPending ? <Loader2 className="size-4 animate-spin" /> : <Upload className="size-4" />}
+      Upload file
+    </Button>
+  </div>
+);
 
 export default function Files() {
   const [currentPath, setCurrentPath] = useState('');
@@ -89,31 +138,6 @@ export default function Files() {
     }
   };
 
-  const getFileIcon = (fileName: string, isDirectory: boolean) => {
-    if (isDirectory) return <Folder className="h-5 w-5 text-blue-500" />;
-
-    const extension = fileName.split('.').pop()?.toLowerCase();
-    switch (extension) {
-      case 'txt':
-      case 'md':
-      case 'json':
-        return <FileText className="h-5 w-5 text-gray-500" />;
-      case 'jpg':
-      case 'jpeg':
-      case 'png':
-      case 'gif':
-      case 'svg':
-        return <Image className="h-5 w-5 text-green-500" />;
-      case 'zip':
-      case 'tar':
-      case 'gz':
-      case 'rar':
-        return <Archive className="h-5 w-5 text-orange-500" />;
-      default:
-        return <File className="h-5 w-5 text-gray-500" />;
-    }
-  };
-
   const formatFileSize = (bytes: number) => {
     if (bytes === 0) return '0 B';
     const k = 1024;
@@ -122,336 +146,325 @@ export default function Files() {
     return parseFloat((bytes / Math.pow(k, i)).toFixed(2)) + ' ' + sizes[i];
   };
 
-  const formatDate = (dateString: string) => {
-    return new Date(dateString).toLocaleDateString('en-US', {
-      year: 'numeric',
-      month: 'short',
-      day: 'numeric',
-      hour: '2-digit',
-      minute: '2-digit',
-    });
-  };
-
   // Transform FilesResponse to unified array
-  const allFiles: (FileItem & { is_directory: boolean; modified_at?: string })[] = files ? [
-    ...files.files.map(file => ({ ...file, is_directory: false, modified_at: undefined })),
-    ...files.directories.map(dir => ({ ...dir, is_directory: true, modified_at: undefined }))
+  const allFiles: (FileItem & { is_directory: boolean })[] = files ? [
+    ...files.files.map(file => ({ ...file, is_directory: false })),
+    ...files.directories.map(dir => ({ ...dir, is_directory: true }))
   ] : [];
 
-  const filteredFiles = allFiles.filter((file: FileItem & { is_directory: boolean }) =>
+  const filteredFiles = allFiles.filter((file) =>
     file.name.toLowerCase().includes(searchTerm.toLowerCase())
   );
+  const fileCount = filteredFiles.filter((f) => !f.is_directory).length;
+  const folderCount = filteredFiles.length - fileCount;
 
-  if (isLoading) {
-    return (
-      <Layout>
-        <div className="flex items-center justify-center min-h-[400px]">
-          <Loader2 className="h-8 w-8 animate-spin" />
-        </div>
-      </Layout>
-    );
-  }
-
-  if (error) {
-    return (
-      <Layout>
-        <div className="text-center py-8">
-          <AlertCircle className="h-12 w-12 text-red-500 mx-auto mb-4" />
-          <p className="text-red-600 dark:text-red-400">
-            Failed to load files
-          </p>
-        </div>
-      </Layout>
-    );
-  }
+  const mutationError = uploadMutation.error || downloadMutation.error || deleteMutation.error;
+  const storage = files?.storage_usage;
+  const uploadButton = (
+    <UploadButton
+      onChange={handleFileUpload}
+      disabled={uploadMutation.isPending || !files}
+      isPending={uploadMutation.isPending}
+    />
+  );
+  const pathSegments = files?.current_path.split('/').filter(Boolean) ?? [];
+  const rootName = files && !storage ? 'Shared folder' : 'My files';
 
   return (
-    <Layout>
-      <div className="space-y-6">
-        {/* Header */}
-        <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
-          <div>
-            <div className="flex items-center gap-4 mb-2">
-              <Button variant="ghost" size="sm" asChild>
-                <Link to="/dashboard" className="flex items-center gap-2">
-                  <ArrowLeft className="h-4 w-4" />
-                  Dashboard
-                </Link>
-              </Button>
-            </div>
-            <h1 className="text-3xl font-bold text-gray-900 dark:text-white">
-              File Explorer
-            </h1>
-            <p className="text-gray-600 dark:text-gray-400 mt-2">
-              Upload, download, and manage your files
-            </p>
-          </div>
-
-          {/* Actions Section */}
-          <div className="flex items-center gap-4">
+    <div className="space-y-6 py-8 sm:py-12">
+      <title>Files | EasyTP</title>
+      <div>
+        <div className="flex flex-wrap items-center justify-between gap-4">
+          <h1 className="text-3xl font-bold sm:text-4xl">Files</h1>
+          <div className="flex items-center gap-2">
             <Button
               variant="outline"
               onClick={handleRefresh}
               disabled={isRefreshing || isLoading}
             >
-              <RefreshCw className={`h-4 w-4 mr-2 ${isRefreshing ? 'animate-spin' : ''}`} />
+              <RefreshCw className={`size-4 ${isRefreshing ? 'animate-spin' : ''}`} />
               Refresh
             </Button>
 
-            <div className="relative">
-              <input
-                type="file"
-                onChange={handleFileUpload}
-                className="absolute inset-0 w-full h-full opacity-0 cursor-pointer"
-                disabled={uploadMutation.isPending}
-              />
-              <Button disabled={uploadMutation.isPending}>
-                {uploadMutation.isPending ? (
-                  <Loader2 className="h-4 w-4 animate-spin mr-2" />
-                ) : (
-                  <Upload className="h-4 w-4 mr-2" />
-                )}
-                Upload File
-              </Button>
-            </div>
+            {uploadButton}
           </div>
         </div>
 
-        {/* Upload Progress */}
-        {uploadMutation.isPending && selectedFile && (
-          <Card className="p-4 bg-blue-50 dark:bg-blue-900/20">
-            <div className="flex items-center space-x-3">
-              <Loader2 className="h-5 w-5 animate-spin text-blue-600" />
-              <div className="flex-1">
-                <p className="text-sm font-medium text-blue-900 dark:text-blue-100">
-                  Uploading {selectedFile.name}...
-                </p>
-                <p className="text-xs text-blue-600 dark:text-blue-300">
-                  {formatFileSize(selectedFile.size)}
-                </p>
-              </div>
-            </div>
-          </Card>
+        {files && (
+          <p className="mt-3 max-w-prose text-muted-foreground">
+            {storage ? (
+              <>
+                These files are available inside your running apps at{' '}
+                <code className="font-mono text-foreground">/data/myData</code>.
+              </>
+            ) : (
+              <>
+                This is the shared folder. Students can read these files, but not change them, from
+                inside their apps at{' '}
+                <code className="font-mono text-foreground">/data/readonly</code>.
+              </>
+            )}
+          </p>
         )}
+      </div>
 
-        {/* Error Messages */}
-        {(uploadMutation.error || downloadMutation.error || deleteMutation.error) && (
-          <Card className="p-4 bg-red-50 dark:bg-red-900/20">
-            <div className="flex items-center space-x-3">
-              <AlertCircle className="h-5 w-5 text-red-600" />
-              <p className="text-sm text-red-800 dark:text-red-200">
-                {uploadMutation.error?.message || downloadMutation.error?.message || deleteMutation.error?.message}
-              </p>
+      {/* Storage quota (students and guests only; the backend sends null otherwise) */}
+      {storage && (
+        <Card className="flex-row flex-wrap items-center gap-x-6 gap-y-3 p-5">
+          <span
+            className={`font-display text-2xl font-bold tabular-nums ${
+              storage.percentage >= 90
+                ? 'text-destructive'
+                : storage.percentage >= 70
+                  ? 'text-warning'
+                  : ''
+            }`}
+          >
+            {storage.percentage.toFixed(1)}%
+          </span>
+          <div className="min-w-48 flex-1">
+            <p className="text-sm tabular-nums">
+              {storage.current_mb.toFixed(1)} MB of {storage.limit_mb} MB used
+            </p>
+            <div
+              role="progressbar"
+              aria-label="Storage used"
+              aria-valuemin={0}
+              aria-valuemax={100}
+              aria-valuenow={Math.round(storage.percentage)}
+              className="mt-2 h-2 overflow-hidden rounded-full bg-muted"
+            >
+              <div
+                className={`h-full rounded-full transition-[width] duration-500 ${
+                  storage.percentage >= 90
+                    ? 'bg-destructive'
+                    : storage.percentage >= 70
+                      ? 'bg-warning'
+                      : 'bg-pop-1'
+                }`}
+                style={{ width: `${Math.min(100, storage.percentage)}%` }}
+              />
             </div>
-          </Card>
-        )}
+          </div>
+        </Card>
+      )}
 
-        {/* Breadcrumb Navigation */}
-        <Card className="p-4">
-          <div className="flex items-center space-x-2">
-            {files?.current_path !== '/' && (
-              <Button variant="ghost" size="sm" onClick={goBack}>
-                <ArrowLeft className="h-4 w-4 mr-1" />
+      {uploadMutation.isPending && selectedFile && (
+        <p role="status" className="flex items-center gap-2 rounded-xl bg-info/10 px-4 py-3 text-sm">
+          <Loader2 className="size-4 shrink-0 animate-spin text-info" aria-hidden />
+          <span className="min-w-0 truncate">Uploading {selectedFile.name}</span>
+          <span className="shrink-0 tabular-nums text-muted-foreground">
+            {formatFileSize(selectedFile.size)}
+          </span>
+        </p>
+      )}
+
+      {mutationError && (
+        <p role="alert" className="rounded-xl bg-destructive/10 px-4 py-3 text-sm text-destructive">
+          {mutationError.message}
+        </p>
+      )}
+
+      <Card className="gap-0 overflow-hidden p-0">
+        {/* Location and search */}
+        <div className="flex flex-col gap-3 border-b p-4 sm:flex-row sm:items-center sm:justify-between">
+          <div className="flex min-h-9 min-w-0 items-center gap-3">
+            {files && files.current_path !== '/' && (
+              <Button variant="outline" size="sm" onClick={goBack}>
+                <ArrowLeft className="size-4" />
                 Back
               </Button>
             )}
-            <div className="flex items-center space-x-2 text-sm text-gray-600 dark:text-gray-400">
-              <HardDrive className="h-4 w-4" />
-              <span>
-                {files?.current_path === '/' ? 'Root' : files?.current_path}
-              </span>
-            </div>
+            <nav aria-label="Current folder" className="min-w-0">
+              <ol className="flex flex-wrap items-center gap-1 text-sm">
+                <li>
+                  {pathSegments.length > 0 ? (
+                    <button
+                      type="button"
+                      onClick={() => navigateToPath('')}
+                      className="cursor-pointer rounded-md px-1 text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
+                    >
+                      {rootName}
+                    </button>
+                  ) : (
+                    <span className="px-1 font-semibold">{rootName}</span>
+                  )}
+                </li>
+                {pathSegments.map((segment, i) => (
+                  <li key={i} className="flex min-w-0 items-center gap-1">
+                    <ChevronRight className="size-4 shrink-0 text-muted-foreground" aria-hidden />
+                    <span
+                      className={`break-all ${i === pathSegments.length - 1 ? 'font-semibold' : 'text-muted-foreground'}`}
+                    >
+                      {segment}
+                    </span>
+                  </li>
+                ))}
+              </ol>
+            </nav>
           </div>
-        </Card>
-
-        {/* Search Bar */}
-        <div className="relative">
-          <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 h-4 w-4 text-gray-400" />
-          <Input
-            type="text"
-            placeholder="Search files..."
-            value={searchTerm}
-            onChange={(e) => setSearchTerm(e.target.value)}
-            className="pl-10"
-          />
+          <div className="relative sm:w-64">
+            <Search
+              className="absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground"
+              aria-hidden
+            />
+            <Input
+              type="text"
+              aria-label="Search this folder"
+              placeholder="Search this folder"
+              value={searchTerm}
+              onChange={(e) => setSearchTerm(e.target.value)}
+              className="pl-9"
+            />
+          </div>
         </div>
 
-        {/* Files List */}
-        <Card>
-          {!filteredFiles || filteredFiles.length === 0 ? (
-            <div className="p-12 text-center">
-              <Folder className="h-12 w-12 text-gray-400 mx-auto mb-4" />
-              <h3 className="text-lg font-medium text-gray-900 dark:text-white mb-2">
-                {searchTerm ? 'No files found' : 'No files in this directory'}
-              </h3>
-              <p className="text-gray-600 dark:text-gray-400">
-                {searchTerm
-                  ? 'Try adjusting your search terms'
-                  : 'Upload files to get started'
-                }
-              </p>
-            </div>
-          ) : (
-            <div className="divide-y divide-gray-200 dark:divide-gray-700">
-              {filteredFiles.map((file: FileItem & { is_directory: boolean; modified_at?: string }) => (
-                <div
-                  key={file.name}
-                  className="p-4 hover:bg-gray-50 dark:hover:bg-gray-800 transition-colors"
-                >
-                  <div className="flex items-center justify-between">
-                    <div className="flex items-center space-x-3 flex-1 min-w-0">
-                      {getFileIcon(file.name, file.is_directory)}
-                      <div className="flex-1 min-w-0">
-                        <button
-                          className="text-left w-full"
-                          onClick={() => {
-                            if (file.is_directory) {
-                              navigateToPath(file.path);
-                            }
-                          }}
-                        >
-                          <p className="text-sm font-medium text-gray-900 dark:text-white truncate">
-                            {file.name}
-                          </p>
-                          <div className="flex items-center space-x-4 mt-1 text-xs text-gray-500 dark:text-gray-400">
-                            {!file.is_directory && file.size && (
-                              <span>{formatFileSize(file.size)}</span>
-                            )}
-                            {file.modified_at && (
-                              <span>{formatDate(file.modified_at)}</span>
-                            )}
-                            <span className="text-xs bg-gray-100 dark:bg-gray-700 px-2 py-1 rounded">
-                              {file.is_directory ? 'Directory' : 'File'}
-                            </span>
-                          </div>
-                        </button>
-                      </div>
-                    </div>
-
-                    {!file.is_directory && (
-                      <div className="flex items-center space-x-2">
-                        <Button
-                          variant="ghost"
-                          size="sm"
-                          onClick={() => {
-                            handleDownload(file.path, file.name);
-                          }}
-                          disabled={downloadMutation.isPending}
-                        >
-                          {downloadMutation.isPending ? (
-                            <Loader2 className="h-4 w-4 animate-spin" />
-                          ) : (
-                            <Download className="h-4 w-4" />
-                          )}
-                        </Button>
-
-                        {files?.permissions?.can_delete && (
-                          <AlertDialog>
-                            <AlertDialogTrigger asChild>
-                              <Button
-                                variant="ghost"
-                                size="sm"
-                                disabled={deleteMutation.isPending}
-                              >
-                                {deleteMutation.isPending ? (
-                                  <Loader2 className="h-4 w-4 animate-spin" />
-                                ) : (
-                                  <Trash2 className="h-4 w-4 text-red-500" />
-                                )}
-                              </Button>
-                            </AlertDialogTrigger>
-                            <AlertDialogContent>
-                              <AlertDialogHeader>
-                                <AlertDialogTitle>Delete File</AlertDialogTitle>
-                                <AlertDialogDescription>
-                                  Are you sure you want to delete "{file.name}"? This action cannot be undone.
-                                </AlertDialogDescription>
-                              </AlertDialogHeader>
-                              <AlertDialogFooter>
-                                <AlertDialogCancel>Cancel</AlertDialogCancel>
-                                <AlertDialogAction
-                                  onClick={() => {
-                                    deleteMutation.mutate({ path: file.path, currentPath });
-                                  }}
-                                  className="bg-red-600 hover:bg-red-700"
-                                >
-                                  Delete
-                                </AlertDialogAction>
-                              </AlertDialogFooter>
-                            </AlertDialogContent>
-                          </AlertDialog>
-                        )}
-                      </div>
-                    )}
-                  </div>
-                </div>
-              ))}
-            </div>
-          )}
-        </Card>
-
-        {/* Storage Stats */}
-        {files && (
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-            <Card className="p-4">
-              <div className="text-center">
-                <p className="text-2xl font-bold text-blue-600 dark:text-blue-400">
-                  {filteredFiles.filter((f: FileItem & { is_directory: boolean }) => !f.is_directory).length}
-                </p>
-                <p className="text-sm text-gray-600 dark:text-gray-400">Files</p>
-              </div>
-            </Card>
-            <Card className="p-4">
-              <div className="text-center">
-                <p className="text-2xl font-bold text-green-600 dark:text-green-400">
-                  {filteredFiles.filter((f: FileItem & { is_directory: boolean }) => f.is_directory).length}
-                </p>
-                <p className="text-sm text-gray-600 dark:text-gray-400">Folders</p>
-              </div>
-            </Card>
-            {files?.storage_usage ? (
-              <Card className="p-4">
-                <div className="text-center space-y-3">
-                  <div>
-                    <p className="text-2xl font-bold text-purple-600 dark:text-purple-400">
-                      {files.storage_usage.current_mb.toFixed(1)} MB / {files.storage_usage.limit_mb} MB
-                    </p>
-                    <p className="text-sm text-gray-600 dark:text-gray-400">Storage Usage</p>
-                  </div>
-                  <div className="w-full">
-                    <div className="flex justify-between items-center mb-1">
-                      <span className="text-xs text-gray-500 dark:text-gray-400">
-                        {files.storage_usage.percentage.toFixed(1)}% used
-                      </span>
-                    </div>
-                    <div className="w-full bg-gray-200 rounded-full h-2 dark:bg-gray-700">
-                      <div
-                        className={`h-2 rounded-full transition-all duration-300 ${
-                          files.storage_usage.percentage >= 90
-                            ? 'bg-red-500'
-                            : files.storage_usage.percentage >= 70
-                            ? 'bg-yellow-500'
-                            : 'bg-green-500'
-                        }`}
-                        style={{ width: `${Math.min(100, files.storage_usage.percentage)}%` }}
-                      />
-                    </div>
-                  </div>
-                </div>
-              </Card>
-            ) : (
-              <Card className="p-4">
-                <div className="text-center">
-                  <p className="text-2xl font-bold text-gray-600 dark:text-gray-400">
-                    ∞
-                  </p>
-                  <p className="text-sm text-gray-600 dark:text-gray-400">No Storage Limit</p>
-                </div>
-              </Card>
-            )}
+        {isLoading ? (
+          <div role="status" className="flex items-center gap-2 px-4 py-12 text-sm text-muted-foreground">
+            <Loader2 className="size-4 animate-spin text-primary" aria-hidden />
+            Loading files...
           </div>
+        ) : error ? (
+          <p role="alert" className="px-4 py-12 text-sm text-destructive">
+            Couldn't load this folder. Select Refresh to try again.
+          </p>
+        ) : filteredFiles.length === 0 ? (
+          <div className="flex flex-col items-center px-4 py-14 text-center text-sm">
+            <p className="font-display text-xl font-bold">
+              {searchTerm ? `Nothing here matches "${searchTerm}"` : 'This folder is empty'}
+            </p>
+            <p className="mt-1 text-muted-foreground">
+              {searchTerm
+                ? 'Search only covers the names in this folder.'
+                : 'Upload a file to add it here.'}
+            </p>
+            {!searchTerm && <div className="mt-5">{uploadButton}</div>}
+          </div>
+        ) : (
+          <table className="w-full table-fixed text-sm">
+            <thead className="border-b text-left text-muted-foreground">
+              <tr>
+                <th scope="col" className="px-4 py-2 font-medium">Name</th>
+                <th scope="col" className="hidden w-28 px-4 py-2 text-right font-medium sm:table-cell">
+                  Size
+                </th>
+                <th scope="col" className="w-24 px-4 py-2">
+                  <span className="sr-only">Actions</span>
+                </th>
+              </tr>
+            </thead>
+            <tbody className="divide-y">
+              {filteredFiles.map((file) => {
+                const size =
+                  !file.is_directory && file.size != null ? formatFileSize(file.size) : null;
+
+                return (
+                  <tr key={file.name} className="transition-colors hover:bg-accent/50">
+                    <td className="px-4 py-2">
+                      <div className="flex min-h-8 items-center gap-3">
+                        <FileIcon fileName={file.name} isDirectory={file.is_directory} />
+                        <div className="min-w-0 flex-1">
+                          {file.is_directory ? (
+                            <button
+                              type="button"
+                              onClick={() => navigateToPath(file.path)}
+                              title={file.name}
+                              className="block w-full cursor-pointer truncate rounded-sm text-left font-medium underline-offset-4 outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring"
+                            >
+                              {file.name}
+                            </button>
+                          ) : (
+                            <span className="block truncate" title={file.name}>
+                              {file.name}
+                            </span>
+                          )}
+                          {size && (
+                            <span className="font-mono text-xs text-muted-foreground sm:hidden">
+                              {size}
+                            </span>
+                          )}
+                        </div>
+                      </div>
+                    </td>
+                    <td className="hidden px-4 py-2 text-right font-mono text-xs whitespace-nowrap tabular-nums text-muted-foreground sm:table-cell">
+                      {size}
+                    </td>
+                    <td className="px-3 py-2">
+                      {!file.is_directory && (
+                        <div className="flex justify-end gap-1">
+                          <Button
+                            variant="ghost"
+                            size="icon"
+                            className="size-8"
+                            aria-label={`Download ${file.name}`}
+                            title="Download"
+                            onClick={() => handleDownload(file.path, file.name)}
+                            disabled={downloadMutation.isPending}
+                          >
+                            {downloadMutation.isPending &&
+                            downloadMutation.variables?.path === file.path ? (
+                              <Loader2 className="size-4 animate-spin" />
+                            ) : (
+                              <Download className="size-4" />
+                            )}
+                          </Button>
+
+                          {files?.permissions?.can_delete && (
+                            <AlertDialog>
+                              <AlertDialogTrigger asChild>
+                                <Button
+                                  variant="ghost"
+                                  size="icon"
+                                  className="size-8 hover:bg-destructive/10 hover:text-destructive"
+                                  aria-label={`Delete ${file.name}`}
+                                  title="Delete"
+                                  disabled={deleteMutation.isPending}
+                                >
+                                  {deleteMutation.isPending &&
+                                  deleteMutation.variables?.path === file.path ? (
+                                    <Loader2 className="size-4 animate-spin" />
+                                  ) : (
+                                    <Trash2 className="size-4" />
+                                  )}
+                                </Button>
+                              </AlertDialogTrigger>
+                              <AlertDialogContent>
+                                <AlertDialogHeader>
+                                  <AlertDialogTitle>Delete this file?</AlertDialogTitle>
+                                  <AlertDialogDescription className="break-words">
+                                    "{file.name}" will be permanently deleted. You can't undo this.
+                                  </AlertDialogDescription>
+                                </AlertDialogHeader>
+                                <AlertDialogFooter>
+                                  <AlertDialogCancel>Cancel</AlertDialogCancel>
+                                  <AlertDialogAction
+                                    onClick={() => {
+                                      deleteMutation.mutate({ path: file.path, currentPath });
+                                    }}
+                                    className={buttonVariants({ variant: 'destructive' })}
+                                  >
+                                    Delete
+                                  </AlertDialogAction>
+                                </AlertDialogFooter>
+                              </AlertDialogContent>
+                            </AlertDialog>
+                          )}
+                        </div>
+                      )}
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
         )}
-      </div>
-    </Layout>
+
+        {filteredFiles.length > 0 && (
+          <p className="border-t px-4 py-2 text-sm tabular-nums text-muted-foreground">
+            {fileCount} file{fileCount !== 1 && 's'}, {folderCount} folder{folderCount !== 1 && 's'}
+          </p>
+        )}
+      </Card>
+    </div>
   );
 }

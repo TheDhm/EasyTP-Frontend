@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { queryKeys } from '@/lib/react-query';
-import { Layout } from '@/components/layout/Layout';
+import { getAppIdentity } from '@/components/apps/app-identity';
 import { Card } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -16,13 +16,15 @@ import { useUsageStats } from '@/hooks/use-api';
 import { useDebounce } from '@/hooks/use-debounce';
 import type { UserActivity } from '@/types/api';
 import {
-  Activity,
-  Users,
-  Calendar,
   Search,
   Loader2,
   ChevronLeft,
   ChevronRight,
+  Filter,
+  X,
+  ChevronDown,
+  RefreshCw,
+  Activity,
   LogIn,
   LogOut,
   Play,
@@ -31,12 +33,7 @@ import {
   Download,
   Trash2,
   UserPlus,
-  Eye,
-  Monitor,
-  Filter,
-  X,
-  ChevronDown,
-  RefreshCw
+  Eye
 } from 'lucide-react';
 
 // Turn a 2-letter ISO country code into its flag emoji via regional indicators
@@ -45,92 +42,105 @@ const countryFlag = (code?: string) =>
     ? String.fromCodePoint(...[...code.toUpperCase()].map((c) => 0x1f1e6 + c.charCodeAt(0) - 65))
     : '';
 
-// Activity type color and icon mapping
-const getActivityTypeInfo = (activityType: string) => {
-  const typeMap: Record<string, { icon: typeof LogIn; color: string; bgColor: string }> = {
-    login: { icon: LogIn, color: 'text-green-600', bgColor: 'bg-green-100 dark:bg-green-900/20' },
-    logout: { icon: LogOut, color: 'text-red-600', bgColor: 'bg-red-100 dark:bg-red-900/20' },
-    pod_start: { icon: Play, color: 'text-blue-600', bgColor: 'bg-blue-100 dark:bg-blue-900/20' },
-    pod_stop: { icon: Square, color: 'text-yellow-600', bgColor: 'bg-yellow-100 dark:bg-yellow-900/20' },
-    file_upload: { icon: Upload, color: 'text-purple-600', bgColor: 'bg-purple-100 dark:bg-purple-900/20' },
-    file_download: { icon: Download, color: 'text-teal-600', bgColor: 'bg-teal-100 dark:bg-teal-900/20' },
-    file_delete: { icon: Trash2, color: 'text-orange-600', bgColor: 'bg-orange-100 dark:bg-orange-900/20' },
-    account_created: { icon: UserPlus, color: 'text-pink-600', bgColor: 'bg-pink-100 dark:bg-pink-900/20' },
-    page_view: { icon: Eye, color: 'text-gray-600', bgColor: 'bg-gray-100 dark:bg-gray-900/20' },
-  };
-
-  return typeMap[activityType] || { icon: Activity, color: 'text-gray-600', bgColor: 'bg-gray-100 dark:bg-gray-900/20' };
-};
-
-// Parse activity details for better display
-const parseActivityDetails = (activity: UserActivity) => {
-  const details = activity.details;
-  const components = [];
-
-  if (details.app_name) {
-    components.push(
-      <span key="app" className="inline-flex items-center px-2 py-1 rounded-full text-xs bg-blue-100 text-blue-800 dark:bg-blue-900 dark:text-blue-200 mr-2 mb-1">
-        <Monitor className="h-3 w-3 mr-1" />
-        {details.app_name}
-      </span>
-    );
-  }
-
-  if (details.filename) {
-    components.push(
-      <div key="file" className="text-xs text-gray-600 dark:text-gray-400 mb-1">
-        <span className="font-medium">{details.filename}</span>
+// The parts of an activity's details worth showing, one per line
+const ActivityDetails = ({ details }: { details: UserActivity['details'] }) => (
+  <div className="space-y-0.5 break-words">
+    {details.app_name && <div>{getAppIdentity(details.app_name).label}</div>}
+    {details.filename && (
+      <div>
+        {details.filename}
         {details.file_size_mb && (
-          <span className="text-gray-500 ml-1">({parseFloat(details.file_size_mb).toFixed(2)} MB)</span>
-        )}
-      </div>
-    );
-  }
-
-  if (details.pod_name) {
-    components.push(
-      <div key="pod" className="text-xs text-gray-500 dark:text-gray-400 mb-1">
-        Pod: {details.pod_name}
-      </div>
-    );
-  }
-
-  if (details.error_message) {
-    components.push(
-      <div key="error" className="text-xs text-red-600 dark:text-red-400 mb-1">
-        Error: {details.error_message}
-      </div>
-    );
-  }
-
-  if (details.page_path) {
-    components.push(
-      <div key="page" className="text-xs text-gray-600 dark:text-gray-400 mb-1">
-        <span className="font-mono">{details.page_path}</span>
-        {details.http_method && (
-          <span className="ml-2 px-1 py-0.5 rounded text-xs bg-gray-200 dark:bg-gray-700">
-            {details.http_method}
+          <span className="ml-2 font-mono text-xs whitespace-nowrap text-muted-foreground">
+            {parseFloat(details.file_size_mb).toFixed(2)} MB
           </span>
         )}
       </div>
-    );
-  }
+    )}
+    {details.pod_name && (
+      <div className="font-mono text-xs break-all text-muted-foreground">
+        pod {details.pod_name}
+      </div>
+    )}
+    {details.error_message && <div className="text-destructive">Error: {details.error_message}</div>}
+    {details.page_path && (
+      <div className="font-mono text-xs break-all">
+        {details.http_method} {details.page_path}
+      </div>
+    )}
+  </div>
+);
 
-  return components.length > 0 ? components : null;
+const NEUTRAL = 'bg-muted text-muted-foreground';
+
+// These labels replace the backend's, which call apps "pods". Only starting an app and deleting
+// a file get a colour.
+const ACTIVITY_TYPES: Record<string, { label: string; icon: typeof LogIn; color: string }> = {
+  login: { label: 'Login', icon: LogIn, color: NEUTRAL },
+  logout: { label: 'Logout', icon: LogOut, color: NEUTRAL },
+  pod_start: { label: 'App started', icon: Play, color: 'bg-success/15 text-success' },
+  pod_stop: { label: 'App stopped', icon: Square, color: NEUTRAL },
+  file_upload: { label: 'File uploaded', icon: Upload, color: NEUTRAL },
+  file_download: { label: 'File downloaded', icon: Download, color: NEUTRAL },
+  file_delete: { label: 'File deleted', icon: Trash2, color: 'bg-destructive/15 text-destructive' },
+  account_created: { label: 'Account created', icon: UserPlus, color: NEUTRAL },
+  page_view: { label: 'Page view', icon: Eye, color: NEUTRAL },
 };
+
+const ActivityBadge = ({ type, fallbackLabel }: { type: string; fallbackLabel: string }) => {
+  const { label, icon: Icon, color } = ACTIVITY_TYPES[type] ?? {
+    label: fallbackLabel,
+    icon: Activity,
+    color: NEUTRAL,
+  };
+  return (
+    <span
+      className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-semibold whitespace-nowrap ${color}`}
+    >
+      <Icon className="size-3.5" aria-hidden />
+      {label}
+    </span>
+  );
+};
+
+const AVATAR_COLORS = [
+  'bg-chart-1/20 text-chart-1',
+  'bg-chart-2/20 text-chart-2',
+  'bg-chart-3/20 text-chart-3',
+  'bg-chart-4/20 text-chart-4',
+  'bg-chart-5/20 text-chart-5',
+];
+
+// Initial in a colour picked from the name, so a user looks the same on every row
+const Avatar = ({ name }: { name: string }) => {
+  const sum = [...name].reduce((total, char) => total + char.charCodeAt(0), 0);
+  return (
+    <span
+      className={`grid size-9 shrink-0 place-items-center rounded-full font-display text-sm font-bold uppercase ${AVATAR_COLORS[sum % AVATAR_COLORS.length]}`}
+      aria-hidden
+    >
+      {name.charAt(0)}
+    </span>
+  );
+};
+
+const FilterChip = ({ label, onRemove }: { label?: string; onRemove: () => void }) => (
+  <span className="inline-flex max-w-full items-center gap-1 rounded-full bg-secondary py-1 pr-1 pl-3 text-xs font-medium text-secondary-foreground">
+    <span className="truncate">{label}</span>
+    <button
+      type="button"
+      onClick={onRemove}
+      aria-label={`Remove filter: ${label}`}
+      className="cursor-pointer rounded-full p-1 outline-none hover:bg-background focus-visible:ring-2 focus-visible:ring-ring"
+    >
+      <X className="size-3" />
+    </button>
+  </span>
+);
 
 // Activity type options for filtering
 const activityTypeOptions = [
-  { value: '', label: 'All Activities' },
-  { value: 'login', label: 'Login' },
-  { value: 'logout', label: 'Logout' },
-  { value: 'pod_start', label: 'Pod Started' },
-  { value: 'pod_stop', label: 'Pod Stopped' },
-  { value: 'file_upload', label: 'File Uploaded' },
-  { value: 'file_download', label: 'File Downloaded' },
-  { value: 'file_delete', label: 'File Deleted' },
-  { value: 'account_created', label: 'Account Created' },
-  { value: 'page_view', label: 'Page View' },
+  { value: '', label: 'All activities' },
+  ...Object.entries(ACTIVITY_TYPES).map(([value, { label }]) => ({ value, label })),
 ];
 
 export default function UserActivities() {
@@ -226,424 +236,258 @@ export default function UserActivities() {
     searchQuery
   ].filter(Boolean).length;
 
-  if (isLoading) {
-    return (
-      <Layout>
-        <div className="flex items-center justify-center min-h-[400px]">
-          <Loader2 className="h-8 w-8 animate-spin" />
-        </div>
-      </Layout>
-    );
-  }
-
-  if (error) {
-    return (
-      <Layout>
-        <div className="text-center py-8">
-          <p className="text-red-600 dark:text-red-400">
-            Failed to load user activities
-          </p>
-        </div>
-      </Layout>
-    );
-  }
+  const stats = [
+    { label: hasActiveFilters ? 'Matching events' : 'All events', value: data?.stats?.total_activities },
+    { label: 'Today', value: data?.stats?.today_activities },
+    { label: 'Last 7 days', value: data?.stats?.week_activities },
+    { label: 'Distinct users', value: data?.stats?.unique_users },
+  ];
 
   return (
-    <Layout>
-      <div className="space-y-8">
-        {/* Header */}
+    <div className="space-y-6 py-8 sm:py-12">
+      <title>User activity | EasyTP</title>
+      <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
-          <h1 className="text-3xl font-bold text-gray-900 dark:text-white">
-            User Activities Dashboard
-          </h1>
-          <p className="text-gray-600 dark:text-gray-400 mt-2">
-            Monitor user activities and system usage across the platform
+          <h1 className="text-3xl font-bold sm:text-4xl">User activity</h1>
+          <p className="mt-3 text-muted-foreground">
+            Sign-ins, app starts and stops, and file changes for all users.
           </p>
         </div>
+        <Button variant="outline" onClick={handleRefresh} disabled={isRefreshing || isLoading}>
+          <RefreshCw className={`size-4 ${isRefreshing ? 'animate-spin' : ''}`} />
+          Refresh
+        </Button>
+      </div>
 
-        {/* Statistics Cards */}
-        {data?.stats && (
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
-            <Card className="p-6">
-              <div className="flex items-center justify-between">
-                <div>
-                  <p className="text-sm font-medium text-gray-600 dark:text-gray-400">
-                    Total Activities
-                  </p>
-                  <p className="text-2xl font-bold text-gray-900 dark:text-white">
-                    {data.stats.total_activities}
-                  </p>
-                </div>
-                <Activity className="h-8 w-8 text-blue-500" />
-              </div>
-            </Card>
+      {/* The backend computes these over the filtered set, not the whole log */}
+      <dl className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
+        {stats.map(({ label, value }) => (
+          <Card key={label} className="gap-1 p-4 sm:p-5">
+            <dt className="text-sm text-muted-foreground">{label}</dt>
+            <dd className="font-display text-2xl font-bold tabular-nums">{value ?? '-'}</dd>
+          </Card>
+        ))}
+      </dl>
 
-            <Card className="p-6">
-              <div className="flex items-center justify-between">
-                <div>
-                  <p className="text-sm font-medium text-gray-600 dark:text-gray-400">
-                    Today's Activities
-                  </p>
-                  <p className="text-2xl font-bold text-gray-900 dark:text-white">
-                    {data.stats.today_activities}
-                  </p>
-                </div>
-                <Calendar className="h-8 w-8 text-green-500" />
-              </div>
-            </Card>
+      <div className="space-y-4">
+        <div className="flex flex-col gap-2 sm:flex-row">
+          <div className="relative flex-1">
+            <Search
+              className="absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground"
+              aria-hidden
+            />
+            <Input
+              aria-label="Search activity"
+              placeholder="Username, email, IP or country code"
+              value={searchInput}
+              onChange={(e) => handleSearch(e.target.value)}
+              className="pl-9"
+            />
+          </div>
+          <Button
+            variant="outline"
+            onClick={() => setShowFilters(!showFilters)}
+            aria-expanded={showFilters}
+          >
+            <Filter className="size-4" />
+            Filters
+            {activeFiltersCount > 0 && (
+              <span className="grid size-5 place-items-center rounded-full bg-pop-1 text-xs font-semibold tabular-nums text-pop-ink">
+                {activeFiltersCount}
+              </span>
+            )}
+            <ChevronDown className={`size-4 transition-transform ${showFilters ? 'rotate-180' : ''}`} />
+          </Button>
+        </div>
 
-            <Card className="p-6">
-              <div className="flex items-center justify-between">
-                <div>
-                  <p className="text-sm font-medium text-gray-600 dark:text-gray-400">
-                    This Week
-                  </p>
-                  <p className="text-2xl font-bold text-gray-900 dark:text-white">
-                    {data.stats.week_activities}
-                  </p>
-                </div>
-                <Activity className="h-8 w-8 text-purple-500" />
-              </div>
-            </Card>
+        {showFilters && (
+          <div className="grid gap-4 md:grid-cols-3">
+            <div className="space-y-2">
+              <Label htmlFor="activity-type">Activity type</Label>
+              <DropdownMenu>
+                <DropdownMenuTrigger asChild>
+                  <Button id="activity-type" variant="outline" className="w-full justify-between">
+                    {selectedActivityTypes.length === 0
+                      ? 'All activities'
+                      : selectedActivityTypes.length === 1
+                        ? activityTypeOptions.find(opt => opt.value === selectedActivityTypes[0])?.label
+                        : `${selectedActivityTypes.length} selected`}
+                    <ChevronDown className="size-4" />
+                  </Button>
+                </DropdownMenuTrigger>
+                <DropdownMenuContent className="w-56">
+                  {activityTypeOptions.map((option) => (
+                    <DropdownMenuCheckboxItem
+                      key={option.value}
+                      checked={option.value === '' ? selectedActivityTypes.length === 0 : selectedActivityTypes.includes(option.value)}
+                      onCheckedChange={() => handleActivityTypeToggle(option.value)}
+                    >
+                      {option.label}
+                    </DropdownMenuCheckboxItem>
+                  ))}
+                </DropdownMenuContent>
+              </DropdownMenu>
+            </div>
 
-            <Card className="p-6">
-              <div className="flex items-center justify-between">
-                <div>
-                  <p className="text-sm font-medium text-gray-600 dark:text-gray-400">
-                    Active Users
-                  </p>
-                  <p className="text-2xl font-bold text-gray-900 dark:text-white">
-                    {data.stats.unique_users}
-                  </p>
-                </div>
-                <Users className="h-8 w-8 text-orange-500" />
-              </div>
-            </Card>
+            <div className="space-y-2">
+              <Label htmlFor="start-date">From</Label>
+              <Input
+                id="start-date"
+                type="datetime-local"
+                value={startDate}
+                onChange={(e) => handleDateChange('start', e.target.value)}
+              />
+            </div>
+
+            <div className="space-y-2">
+              <Label htmlFor="end-date">Until</Label>
+              <Input
+                id="end-date"
+                type="datetime-local"
+                value={endDate}
+                onChange={(e) => handleDateChange('end', e.target.value)}
+              />
+            </div>
           </div>
         )}
 
-        {/* Search and Filters */}
-        <Card className="p-6">
-          <div className="space-y-4">
-            {/* Search Bar */}
-            <div className="flex items-center space-x-4">
-              <div className="relative flex-1">
-                <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 text-gray-400 h-4 w-4" />
-                <Input
-                  placeholder="Search by username, email, IP, or country..."
-                  value={searchInput}
-                  onChange={(e) => handleSearch(e.target.value)}
-                  className="pl-10"
-                />
-              </div>
-              <Button
-                variant="outline"
-                onClick={() => setShowFilters(!showFilters)}
-                className="flex items-center space-x-2"
-              >
-                <Filter className="h-4 w-4" />
-                <span>Filters</span>
-                {activeFiltersCount > 0 && (
-                  <span className="bg-blue-500 text-white text-xs rounded-full px-2 py-1 min-w-[20px] h-5 flex items-center justify-center">
-                    {activeFiltersCount}
-                  </span>
-                )}
-                <ChevronDown className={`h-4 w-4 transition-transform ${showFilters ? 'rotate-180' : ''}`} />
-              </Button>
-              <Button
-                variant="outline"
-                onClick={handleRefresh}
-                disabled={isRefreshing || isLoading}
-                className="flex items-center space-x-2"
-              >
-                <RefreshCw className={`h-4 w-4 ${isRefreshing ? 'animate-spin' : ''}`} />
-                <span>Refresh</span>
-              </Button>
+        {hasActiveFilters && (
+          <div className="flex flex-wrap items-center gap-2">
+            {selectedActivityTypes.map((type) => (
+              <FilterChip
+                key={type}
+                label={activityTypeOptions.find(opt => opt.value === type)?.label}
+                onRemove={() => handleActivityTypeToggle(type)}
+              />
+            ))}
+            {startDate && (
+              <FilterChip
+                label={`From ${new Date(startDate).toLocaleString()}`}
+                onRemove={() => handleDateChange('start', '')}
+              />
+            )}
+            {endDate && (
+              <FilterChip
+                label={`Until ${new Date(endDate).toLocaleString()}`}
+                onRemove={() => handleDateChange('end', '')}
+              />
+            )}
+            {searchQuery && (
+              <FilterChip label={`Search: ${searchQuery}`} onRemove={() => handleSearch('')} />
+            )}
+            <Button variant="ghost" size="sm" onClick={clearFilters}>
+              Clear all
+            </Button>
+          </div>
+        )}
+      </div>
+
+      <Card className="gap-0 overflow-hidden p-0">
+        {isLoading ? (
+          <div role="status" className="flex items-center gap-2 px-4 py-12 text-sm text-muted-foreground">
+            <Loader2 className="size-4 animate-spin text-primary" aria-hidden />
+            Loading activity...
+          </div>
+        ) : error ? (
+          <p role="alert" className="px-4 py-12 text-sm text-destructive">
+            Couldn't load the activity log. Select Refresh to try again.
+          </p>
+        ) : data?.activities && data.activities.length > 0 ? (
+          <>
+            <div className="overflow-x-auto">
+              <table className="w-full min-w-4xl text-sm">
+                <thead className="border-b text-left text-muted-foreground">
+                  <tr>
+                    <th scope="col" className="px-4 py-2 font-medium">Time</th>
+                    <th scope="col" className="px-4 py-2 font-medium">User</th>
+                    <th scope="col" className="px-4 py-2 font-medium">Activity</th>
+                    <th scope="col" className="px-4 py-2 font-medium">Details</th>
+                    <th scope="col" className="px-4 py-2 font-medium">IP address</th>
+                    <th scope="col" className="px-4 py-2 font-medium">Country</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y">
+                  {data.activities.map((activity) => (
+                    <tr key={activity.id} className="align-middle transition-colors hover:bg-accent/50">
+                      <td className="px-4 py-2.5 font-mono text-xs leading-5 whitespace-nowrap tabular-nums">
+                        {new Date(activity.timestamp).toLocaleString()}
+                      </td>
+                      <td className="max-w-64 px-4 py-2.5">
+                        <div className="flex items-center gap-3">
+                          <Avatar name={activity.user_username || activity.username || 'Anonymous'} />
+                          <div className="min-w-0">
+                            <div className="truncate font-medium">
+                              {activity.user_username || activity.username || 'Anonymous'}
+                            </div>
+                            {activity.user_email && (
+                              <div className="truncate text-xs text-muted-foreground" title={activity.user_email}>
+                                {activity.user_email}
+                              </div>
+                            )}
+                          </div>
+                        </div>
+                      </td>
+                      <td className="px-4 py-2.5">
+                        <ActivityBadge type={activity.activity_type} fallbackLabel={activity.activity_display} />
+                      </td>
+                      <td className="max-w-80 px-4 py-2.5">
+                        <ActivityDetails details={activity.details} />
+                      </td>
+                      <td className="px-4 py-2.5 font-mono text-xs leading-5 whitespace-nowrap">
+                        {activity.ip_address || <span className="text-muted-foreground">-</span>}
+                      </td>
+                      <td className="px-4 py-2.5 whitespace-nowrap">
+                        {activity.country ? (
+                          `${countryFlag(activity.country)} ${activity.country}`
+                        ) : (
+                          <span className="text-muted-foreground">-</span>
+                        )}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
             </div>
 
-            {/* Filters Panel */}
-            {showFilters && (
-              <div className="border-t pt-4">
-                <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-                  {/* Activity Type Filter */}
-                  <div className="space-y-2">
-                    <Label className="text-sm font-medium">Activity Type</Label>
-                    <DropdownMenu>
-                      <DropdownMenuTrigger asChild>
-                        <Button variant="outline" className="w-full justify-between">
-                          {selectedActivityTypes.length === 0
-                            ? 'All Activities'
-                            : selectedActivityTypes.length === 1
-                            ? activityTypeOptions.find(opt => opt.value === selectedActivityTypes[0])?.label
-                            : `${selectedActivityTypes.length} selected`
-                          }
-                          <ChevronDown className="h-4 w-4" />
-                        </Button>
-                      </DropdownMenuTrigger>
-                      <DropdownMenuContent className="w-56">
-                        {activityTypeOptions.map((option) => (
-                          <DropdownMenuCheckboxItem
-                            key={option.value}
-                            checked={option.value === '' ? selectedActivityTypes.length === 0 : selectedActivityTypes.includes(option.value)}
-                            onCheckedChange={() => handleActivityTypeToggle(option.value)}
-                          >
-                            {option.label}
-                          </DropdownMenuCheckboxItem>
-                        ))}
-                      </DropdownMenuContent>
-                    </DropdownMenu>
-                  </div>
-
-                  {/* Start Date Filter */}
-                  <div className="space-y-2">
-                    <Label className="text-sm font-medium">Start Date</Label>
-                    <Input
-                      type="datetime-local"
-                      value={startDate}
-                      onChange={(e) => handleDateChange('start', e.target.value)}
-                      className="w-full"
-                    />
-                  </div>
-
-                  {/* End Date Filter */}
-                  <div className="space-y-2">
-                    <Label className="text-sm font-medium">End Date</Label>
-                    <Input
-                      type="datetime-local"
-                      value={endDate}
-                      onChange={(e) => handleDateChange('end', e.target.value)}
-                      className="w-full"
-                    />
-                  </div>
+            {data.pagination && data.pagination.num_pages > 1 && (
+              <div className="flex flex-wrap items-center justify-between gap-3 border-t px-4 py-3">
+                <p className="text-sm tabular-nums text-muted-foreground">
+                  Page {data.pagination.current_page} of {data.pagination.num_pages}
+                </p>
+                <div className="flex gap-2">
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={() => handlePageChange(currentPage - 1)}
+                    disabled={!data.pagination.has_previous}
+                  >
+                    <ChevronLeft className="size-4" />
+                    Previous
+                  </Button>
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={() => handlePageChange(currentPage + 1)}
+                    disabled={!data.pagination.has_next}
+                  >
+                    Next
+                    <ChevronRight className="size-4" />
+                  </Button>
                 </div>
-
-                {/* Filter Actions */}
-                {hasActiveFilters && (
-                  <div className="flex items-center justify-between mt-4 pt-4 border-t">
-                    <div className="flex items-center space-x-2 text-sm text-gray-600 dark:text-gray-400">
-                      <span>{activeFiltersCount} filter{activeFiltersCount !== 1 ? 's' : ''} applied</span>
-                    </div>
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      onClick={clearFilters}
-                      className="flex items-center space-x-1"
-                    >
-                      <X className="h-4 w-4" />
-                      <span>Clear All</span>
-                    </Button>
-                  </div>
-                )}
-
-                {/* Active Filter Chips */}
-                {hasActiveFilters && (
-                  <div className="flex flex-wrap gap-2 mt-3">
-                    {selectedActivityTypes.map((type) => {
-                      const option = activityTypeOptions.find(opt => opt.value === type);
-                      return (
-                        <div key={type} className="inline-flex items-center bg-blue-100 dark:bg-blue-900 text-blue-800 dark:text-blue-200 px-2 py-1 rounded-full text-xs">
-                          <span>{option?.label}</span>
-                          <button
-                            onClick={() => handleActivityTypeToggle(type)}
-                            className="ml-1 hover:bg-blue-200 dark:hover:bg-blue-800 rounded-full p-0.5"
-                          >
-                            <X className="h-3 w-3" />
-                          </button>
-                        </div>
-                      );
-                    })}
-                    {startDate && (
-                      <div className="inline-flex items-center bg-green-100 dark:bg-green-900 text-green-800 dark:text-green-200 px-2 py-1 rounded-full text-xs">
-                        <span>From: {new Date(startDate).toLocaleDateString()}</span>
-                        <button
-                          onClick={() => handleDateChange('start', '')}
-                          className="ml-1 hover:bg-green-200 dark:hover:bg-green-800 rounded-full p-0.5"
-                        >
-                          <X className="h-3 w-3" />
-                        </button>
-                      </div>
-                    )}
-                    {endDate && (
-                      <div className="inline-flex items-center bg-orange-100 dark:bg-orange-900 text-orange-800 dark:text-orange-200 px-2 py-1 rounded-full text-xs">
-                        <span>Until: {new Date(endDate).toLocaleDateString()}</span>
-                        <button
-                          onClick={() => handleDateChange('end', '')}
-                          className="ml-1 hover:bg-orange-200 dark:hover:bg-orange-800 rounded-full p-0.5"
-                        >
-                          <X className="h-3 w-3" />
-                        </button>
-                      </div>
-                    )}
-                    {searchQuery && (
-                      <div className="inline-flex items-center bg-purple-100 dark:bg-purple-900 text-purple-800 dark:text-purple-200 px-2 py-1 rounded-full text-xs">
-                        <span>Search: "{searchQuery}"</span>
-                        <button
-                          onClick={() => handleSearch('')}
-                          className="ml-1 hover:bg-purple-200 dark:hover:bg-purple-800 rounded-full p-0.5"
-                        >
-                          <X className="h-3 w-3" />
-                        </button>
-                      </div>
-                    )}
-                  </div>
-                )}
               </div>
             )}
+          </>
+        ) : (
+          <div className="px-4 py-12 text-center text-sm">
+            <p className="font-display text-xl font-bold">
+              {hasActiveFilters ? 'No activity matches these filters' : 'No activity recorded yet'}
+            </p>
+            {hasActiveFilters && (
+              <p className="mt-1 text-muted-foreground">Remove a filter or widen the date range.</p>
+            )}
           </div>
-        </Card>
-
-        {/* Activities Table */}
-        <Card className="p-0">
-          <div className="px-6 py-4 border-b border-gray-200 dark:border-gray-700">
-            <h3 className="text-lg font-semibold text-gray-900 dark:text-white">
-              Recent Activities {data?.pagination && `(${data.pagination.count} total)`}
-            </h3>
-          </div>
-
-          {data?.activities && data.activities.length > 0 ? (
-            <>
-              <div className="overflow-x-auto">
-                <table className="w-full text-sm">
-                  <thead className="text-xs text-gray-500 uppercase bg-gray-50 dark:bg-gray-700 dark:text-gray-400">
-                    <tr>
-                      <th className="px-6 py-3 text-left">User</th>
-                      <th className="px-6 py-3 text-left">Activity</th>
-                      <th className="px-6 py-3 text-left">Details</th>
-                      <th className="px-6 py-3 text-left">IP Address</th>
-                      <th className="px-6 py-3 text-left">Country</th>
-                      <th className="px-6 py-3 text-left">Timestamp</th>
-                    </tr>
-                  </thead>
-                  <tbody className="bg-white divide-y divide-gray-200 dark:bg-gray-800 dark:divide-gray-700">
-                    {data.activities.map((activity) => {
-                      const typeInfo = getActivityTypeInfo(activity.activity_type);
-                      const IconComponent = typeInfo.icon;
-                      const detailsComponents = parseActivityDetails(activity);
-
-                      return (
-                        <tr
-                          key={activity.id}
-                          className="hover:bg-gray-50 dark:hover:bg-gray-700 transition-colors"
-                        >
-                          <td className="px-6 py-4">
-                            <div className="flex items-center space-x-3">
-                              <div className="flex-shrink-0">
-                                <div className="h-8 w-8 rounded-full bg-gradient-to-r from-blue-500 to-purple-600 flex items-center justify-center text-white text-xs font-medium">
-                                  {(activity.user_username || activity.username || 'A').charAt(0).toUpperCase()}
-                                </div>
-                              </div>
-                              <div className="min-w-0 flex-1">
-                                <p className="text-sm font-medium text-gray-900 dark:text-white truncate">
-                                  {activity.user_username || activity.username || 'Anonymous'}
-                                </p>
-                                <p className="text-xs text-gray-500 dark:text-gray-400 truncate">
-                                  {activity.user_email || 'No email'}
-                                </p>
-                              </div>
-                            </div>
-                          </td>
-                          <td className="px-6 py-4">
-                            <div className="flex items-center space-x-2">
-                              <div className={`p-2 rounded-full ${typeInfo.bgColor}`}>
-                                <IconComponent className={`h-4 w-4 ${typeInfo.color}`} />
-                              </div>
-                              <span className="text-sm font-medium text-gray-900 dark:text-white">
-                                {activity.activity_display}
-                              </span>
-                            </div>
-                          </td>
-                          <td className="px-6 py-4">
-                            {detailsComponents ? (
-                              <div className="space-y-1">
-                                {detailsComponents}
-                              </div>
-                            ) : (
-                              <span className="text-xs text-gray-400">No details</span>
-                            )}
-                          </td>
-                          <td className="px-6 py-4">
-                            {activity.ip_address ? (
-                              <code className="text-xs bg-gray-100 dark:bg-gray-700 px-2 py-1 rounded">
-                                {activity.ip_address}
-                              </code>
-                            ) : (
-                              <span className="text-xs text-gray-400">-</span>
-                            )}
-                          </td>
-                          <td className="px-6 py-4">
-                            {activity.country ? (
-                              <span className="text-sm text-gray-900 dark:text-white">
-                                {countryFlag(activity.country)} {activity.country}
-                              </span>
-                            ) : (
-                              <span className="text-xs text-gray-400">-</span>
-                            )}
-                          </td>
-                          <td className="px-6 py-4">
-                            <div className="text-sm">
-                              <div className="text-gray-900 dark:text-white">
-                                {new Date(activity.timestamp).toLocaleDateString()}
-                              </div>
-                              <div className="text-xs text-gray-500 dark:text-gray-400">
-                                {new Date(activity.timestamp).toLocaleTimeString()}
-                              </div>
-                            </div>
-                          </td>
-                        </tr>
-                      );
-                    })}
-                  </tbody>
-                </table>
-              </div>
-
-              {/* Pagination */}
-              {data.pagination && data.pagination.num_pages > 1 && (
-                <div className="px-6 py-4 border-t border-gray-200 dark:border-gray-700">
-                  <div className="flex items-center justify-between">
-                    <div className="text-sm text-gray-600 dark:text-gray-400">
-                      Showing page {data.pagination.current_page} of {data.pagination.num_pages}
-                      ({data.pagination.count} total activities)
-                    </div>
-                    <div className="flex items-center space-x-2">
-                      <Button
-                        variant="outline"
-                        size="sm"
-                        onClick={() => handlePageChange(currentPage - 1)}
-                        disabled={!data.pagination.has_previous}
-                      >
-                        <ChevronLeft className="h-4 w-4 mr-1" />
-                        Previous
-                      </Button>
-                      <span className="text-sm text-gray-600 dark:text-gray-400 px-2">
-                        {currentPage}
-                      </span>
-                      <Button
-                        variant="outline"
-                        size="sm"
-                        onClick={() => handlePageChange(currentPage + 1)}
-                        disabled={!data.pagination.has_next}
-                      >
-                        Next
-                        <ChevronRight className="h-4 w-4 ml-1" />
-                      </Button>
-                    </div>
-                  </div>
-                </div>
-              )}
-            </>
-          ) : (
-            <div className="text-center py-12">
-              <Activity className="h-12 w-12 text-gray-400 mx-auto mb-4" />
-              <h3 className="text-lg font-medium text-gray-900 dark:text-white mb-2">
-                No activities found
-              </h3>
-              <p className="text-gray-600 dark:text-gray-400">
-                Try adjusting your search criteria or check back later.
-              </p>
-            </div>
-          )}
-        </Card>
-      </div>
-    </Layout>
+        )}
+      </Card>
+    </div>
   );
 }

@@ -1,0 +1,46 @@
+/* The scripted pointer can't trigger :hover, so show the button's hover state while it presses */
+.demo-stage[data-press='start'] [role='group']:first-child button[data-slot='button'],
+.demo-stage[data-press='open'] [role='group']:first-child a[data-slot='button'] {
+  filter: brightness(0.93);
+}
+
+@keyframes demo-bar {
+  from { transform: scaleX(0); }
+}
+.demo-bar {
+  animation: demo-bar linear both;
+}
+
+/* Logisim 2.7.1: a Java Swing program. These are its colours, not the site's. */
+.lg-desktop {
+  --lg-ink: #1a1a1a;
+  --lg-chrome: #eeeeee;
+  --lg-line: #b8cfe5;
+  --lg-on: #00d200;
+  --lg-off: #006400;
+  color: var(--lg-ink);
+  background: #22202b;
+  font-family: "DejaVu Sans", Verdana, sans-serif;
+}
+.lg-window { border: 1px solid #000; background: var(--lg-chrome); }
+.lg-titlebar { background: #589bda; color: #fff; }
+.lg-chrome { background: var(--lg-chrome); }
+.lg-pane { background: #fff; border: 1px solid #7a8a99; }
+.lg-selected, .lg-tool-active { background: var(--lg-line); }
+.lg-line-b { border-bottom: 1px solid #7a8a99; }
+.lg-line-t { border-top: 1px solid #d0d0d0; }
+.lg-line-l { border-left: 1px solid #d0d0d0; }
+.lg-icon { fill: #fff; stroke: var(--lg-ink); stroke-width: 1.4; }
+.lg-canvas {
+  background: #fff radial-gradient(#aaa 1px, transparent 1px) 0 0 / 14px 14px;
+  border: 1px solid #7a8a99;
+}
+.lg-taskbar { background: #111; color: #ddd; }
+.lg-task { background: #444; }
+.lg-wire-on { stroke: var(--lg-on); }
+.lg-wire-off { stroke: var(--lg-off); }
+.lg-part { fill: #fff; stroke: #000; stroke-width: 3; }
+.lg-fill-on { fill: var(--lg-on); }
+.lg-fill-off { fill: var(--lg-off); }
+.lg-bit { fill: #fff; font: 700 14px monospace; }
+.lg-label { fill: #000; font: 14px sans-serif; }

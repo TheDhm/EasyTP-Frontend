@@ -1,146 +1,74 @@
 # EasyTP Frontend
 
-[![React](https://img.shields.io/badge/React-19.1.1-blue)](https://reactjs.org/)
-[![TypeScript](https://img.shields.io/badge/TypeScript-5.8.3-blue)](https://www.typescriptlang.org/)
-[![Vite](https://img.shields.io/badge/Vite-7.1.6-646CFF)](https://vitejs.dev/)
-[![TailwindCSS](https://img.shields.io/badge/TailwindCSS-4.1.13-38B2AC)](https://tailwindcss.com/)
-[![Live Demo](https://img.shields.io/badge/Live-Demo-brightgreen)](https://easytp.melekabderrahmane.com)
+The web interface for [EasyTP](https://easytp.melekabderrahmane.com), a platform that runs desktop lab software in containers and shows it in the browser. TP is short for *travaux pratiques*, French for lab work.
 
-Modern React frontend for **EasyTP Server** - A cloud-native labs and storage management platform deployed on Hetzner Cloud with Kubernetes (k3s).
+From here you can sign in or continue as a guest, start and stop apps, and manage the files those apps can see. Admins also get a user activity log.
 
-## Overview
+It is an updated version of the original [EasyTP](https://github.com/TheDhm/EasyTP) project.
 
-EasyTP Frontend provides the web interface for the EasyTP platform. An updated and enhanced version of the original [EasyTP](https://github.com/TheDhm/EasyTP) project, deployed on Kubernetes with a full CI/CD pipeline.
+## Repositories
 
-## Key Features
+- **EasyTP-Frontend**: this one
+- [EasyTP-Backend](https://github.com/TheDhm/EasyTP-Backend): Django REST API, session handling and app Dockerfiles
+- [EasyTP-Infra](https://github.com/TheDhm/EasyTP-Infra): Kubernetes manifests, applied by Flux
 
-- **Authentication & Authorization** - Secure user login with role-based access control
-- **Dashboard** - Real-time overview of system status and resources
-- **Application Management** - Deploy, start, stop, and monitor containerized applications
-- **File Management** - Upload, download, and organize files with cloud storage
-- **Admin Panel** - User activity monitoring and system administration
-- **Responsive Design** - Optimized for desktop and mobile devices
-- **Modern UI** - Clean interface with Tailwind CSS and Radix UI components
+## Running it locally
 
-## Tech Stack
-
-- **Frontend Framework**: React 19 with TypeScript
-- **Build Tool**: Vite 7.1.6
-- **Styling**: TailwindCSS 4.1.13 with Radix UI components
-- **State Management**: Zustand + React Query (TanStack)
-- **Routing**: React Router DOM 7.9.1
-- **Forms**: React Hook Form with Zod validation
-- **Icons**: Lucide React
-- **Development**: ESLint, TypeScript strict mode
-
-## Infrastructure
-
-- **Cloud Provider**: Hetzner Cloud
-- **Orchestration**: Kubernetes (k3s)
-- **Backend**: Django REST Framework
-- **Security**: TLS encryption, network policies, automated updates
-- **Performance**: High-availability setup with load balancing
-
-## Related Repositories
-
-- **Backend**: [EasyTP-Backend](https://github.com/TheDhm/EasyTP-Backend)
-- **Infrastructure**: [EasyTP-Infra](https://github.com/TheDhm/EasyTP-Infra)
-- **Original Monolith**: [EasyTP](https://github.com/TheDhm/EasyTP) (legacy)
-
-## Prerequisites
-
-- **Node.js** 18+
-- **npm** 9+ or **yarn** 3+
-- **Git**
-
-## Quick Start
-
-### Installation
+You need Node.js 20.19+ or 22.12+ (required by Vite 7) and a running [backend](https://github.com/TheDhm/EasyTP-Backend).
 
 ```bash
-# Clone the repository
 git clone https://github.com/TheDhm/EasyTP-Frontend.git
 cd EasyTP-Frontend
-
-# Install dependencies
 npm install
-
-# Start development server
+cp .env.example .env
 npm run dev
 ```
 
-### Development
+`.env.example` sets two variables:
 
-```bash
-# Run development server with hot reload
-npm run dev
+| Variable | Purpose |
+| --- | --- |
+| `VITE_API_URL` | Backend address, `http://127.0.0.1:8000` by default |
+| `VITE_TURNSTILE_SITE_KEY` | Cloudflare Turnstile site key. The example is Cloudflare's test key, which always passes |
 
-# Build for production
-npm run build
+Other scripts: `npm run build`, `npm run preview`, `npm run lint`.
 
-# Preview production build
-npm run preview
+## Stack
 
-# Lint code
-npm run lint
-```
+React 19, TypeScript, Vite 7, Tailwind CSS 4 and Radix UI primitives. Zustand holds the signed-in user, TanStack Query fetches data, and React Hook Form with Zod handles forms.
 
-## Project Structure
+## Layout
 
 ```
+public/theme.js        Sets the light or dark theme before first paint
 src/
-├── components/          # Reusable UI components
-│   ├── auth/           # Authentication components
-│   ├── layout/         # Layout components (Header, Layout)
-│   └── ui/             # Base UI components (Button, Card, etc.)
-├── hooks/              # Custom React hooks
-├── lib/                # Utility libraries and API client
-├── pages/              # Page components
-│   ├── admin/          # Admin panel pages
-│   ├── Apps.tsx        # Application management
-│   ├── Dashboard.tsx   # Main dashboard
-│   ├── Files.tsx       # File management
-│   ├── Landing.tsx     # Landing page
-│   └── Login.tsx       # Authentication
-├── store/              # Zustand state management
-├── types/              # TypeScript type definitions
-└── main.tsx           # Application entry point
+├── App.tsx            Routes
+├── index.css          Colour, radius and font tokens for both themes
+├── components/
+│   ├── apps/          App pieces shared by the Apps page and the landing page
+│   ├── auth/          Route guards
+│   ├── landing/       Walkthrough shown on the landing page
+│   ├── layout/        Header, page layout, theme toggle
+│   └── ui/            Buttons, inputs, dialogs, menus
+├── hooks/
+├── lib/               API client, config, theme
+├── pages/             One file per route, admin pages in admin/
+├── store/             Auth state
+└── types/             API response types
 ```
 
-## Configuration
+Colours come from the tokens in `src/index.css`. Use classes such as `bg-card` or `text-muted-foreground` instead of Tailwind palette colours, so both themes keep working. For bright solid fills use `bg-pop-1` to `bg-pop-5` with `text-pop-ink`.
 
-The application connects to the EasyTP Django backend API. Ensure the backend is running and accessible for full functionality.
+Fonts are bundled from Fontsource: Sora for headings, Geist for text, Geist Mono for code.
 
-### Environment Variables
+The hero on the landing page plays an animated walkthrough until there is a recorded one. To use a video, save it as `public/demo.mp4` and set `DEMO_VIDEO` in `src/components/landing/Demo.tsx`.
 
-Create a `.env` file for local development:
+Production builds include a Content-Security-Policy, set in `vite.config.ts`. It blocks inline scripts and third-party hosts other than the API and Turnstile.
 
-```env
-VITE_API_URL=http://localhost:8000/api
-```
+## How it is hosted
 
-## Deployment
-
-The application is designed for deployment on Kubernetes with:
-
-- **Container orchestration** via k3s
-- **Automated scaling** and health checks
-- **Rolling updates** with zero downtime
-- **Persistent storage** for user data
-
-## Contributing
-
-1. Fork the repository
-2. Create a feature branch (`git checkout -b feature/amazing-feature`)
-3. Commit your changes (`git commit -m 'Add amazing feature'`)
-4. Push to the branch (`git push origin feature/amazing-feature`)
-5. Open a Pull Request
+The apps and the API run on a k3s cluster on Hetzner Cloud, behind Cloudflare and Traefik. The manifests are in [EasyTP-Infra](https://github.com/TheDhm/EasyTP-Infra).
 
 ## License
 
-This project is part of the EasyTP platform. See the main repository for license information.
-
-## Author
-
-**MELEK Abderrahmane**
-
+MIT, see [LICENSE](LICENSE).
