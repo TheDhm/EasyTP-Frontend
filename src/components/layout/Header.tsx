@@ -1,21 +1,39 @@
-import { Link, useNavigate, useLocation } from 'react-router-dom';
+import { Link, NavLink, useLocation, useNavigate } from 'react-router-dom';
 import { Button } from '@/components/ui/button';
 import { useAuthStore } from '@/store/auth';
-import { LogOut, Menu, Server, User } from 'lucide-react';
+import { LogOut, Menu } from 'lucide-react';
 import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
+  DropdownMenuLabel,
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
+import { cn } from '@/lib/utils';
+import { ThemeToggle } from './ThemeToggle';
+import { Wordmark } from './Wordmark';
+
+const appLinks = [
+  { to: '/dashboard', label: 'Dashboard' },
+  { to: '/apps', label: 'Apps' },
+  { to: '/files', label: 'Files' },
+];
+
+const landingLinks = [
+  { href: '#how-it-works', label: 'How it works' },
+  { href: '#apps', label: 'Apps' },
+  { href: '#source', label: 'Source' },
+];
+
+const focusRing = 'outline-none focus-visible:ring-2 focus-visible:ring-ring';
+
+const navLink = `rounded-full px-3.5 py-1.5 text-sm font-medium text-muted-foreground transition-colors hover:bg-accent hover:text-foreground ${focusRing}`;
 
 export function Header() {
   const { user, logout, isAuthenticated } = useAuthStore();
   const navigate = useNavigate();
-  const location = useLocation();
-
-  const isLandingPage = location.pathname === '/';
+  const isLandingPage = useLocation().pathname === '/';
 
   const handleLogout = () => {
     logout();
@@ -23,143 +41,101 @@ export function Header() {
   };
 
   return (
-    <header className="bg-white/95 backdrop-blur-md shadow-lg border-b border-gray-200 fixed top-0 left-0 right-0 z-50 overflow-hidden">
-      <div className="container mx-auto px-4 h-16">
-        <div className="flex items-center justify-between h-full">
-          {/* Logo/Brand */}
-          <Link
-            to="/"
-            className="flex items-center space-x-2 text-xl font-bold text-indigo-600 hover:text-indigo-700 transition-colors"
-          >
-            <Server className="h-6 w-6" />
-            <span>EasyTP SERVER</span>
-          </Link>
+    <header className="fixed inset-x-0 top-0 z-50 border-b border-border/60 bg-background/70 backdrop-blur-xl backdrop-saturate-150">
+      <div className="mx-auto flex h-16 max-w-6xl items-center gap-6 px-4 sm:px-6">
+        <Link to="/" aria-label="EasyTP home" className={cn('rounded-md', focusRing)}>
+          <Wordmark />
+        </Link>
 
-          {/* Desktop Navigation - Only show on md and above */}
-          <nav className="hidden md:flex items-center space-x-6">
-            {isLandingPage && (
+        <nav aria-label="Main" className="hidden items-center gap-1 md:flex">
+          {isAuthenticated
+            ? appLinks.map(({ to, label }) => (
+                <NavLink
+                  key={to}
+                  to={to}
+                  className={({ isActive }) =>
+                    cn(navLink, isActive && 'bg-primary/15 text-primary hover:bg-primary/20 hover:text-primary')
+                  }
+                >
+                  {label}
+                </NavLink>
+              ))
+            : isLandingPage &&
+              landingLinks.map(({ href, label }) => (
+                <a key={href} href={href} className={navLink}>
+                  {label}
+                </a>
+              ))}
+        </nav>
+
+        <div className="ml-auto flex items-center gap-2">
+          <ThemeToggle />
+
+          <div className="hidden items-center gap-2 md:flex">
+            {isAuthenticated ? (
               <>
-                <a href="#features" className="text-gray-700 hover:text-indigo-600 font-medium transition-colors">
-                  Features
-                </a>
-                <a href="#deployment" className="text-gray-700 hover:text-indigo-600 font-medium transition-colors">
-                  Deployment
-                </a>
+                <span className="max-w-48 truncate px-2 text-sm">{user?.username}</span>
+                <Button variant="ghost" onClick={handleLogout}>
+                  <LogOut />
+                  Sign out
+                </Button>
+              </>
+            ) : (
+              <>
+                <Button variant="ghost" asChild>
+                  <Link to="/login">Sign in</Link>
+                </Button>
+                <Button asChild>
+                  <Link to="/signup">Create account</Link>
+                </Button>
               </>
             )}
-          </nav>
+          </div>
 
-          {/* User Menu */}
-          <div className="flex items-center space-x-4">
-            {/* Desktop Auth Section - Only show on md and above */}
-            <div className="hidden md:flex items-center space-x-4">
-              {!isAuthenticated ? (
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <Button variant="ghost" size="icon" className="md:hidden" aria-label="Open menu">
+                <Menu />
+              </Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end" className="w-56">
+              {isAuthenticated ? (
                 <>
-                  <Button variant="ghost" asChild className="h-10 shrink-0">
-                    <Link to="/login" className="inline-flex items-center justify-center">
-                      Sign In
-                    </Link>
-                  </Button>
-                  <Button asChild size="sm" className="h-10 shrink-0">
-                    <Link to="/signup" className="inline-flex items-center justify-center">
-                      Sign Up
-                    </Link>
-                  </Button>
+                  <DropdownMenuLabel className="truncate">{user?.username}</DropdownMenuLabel>
+                  <DropdownMenuSeparator />
+                  {appLinks.map(({ to, label }) => (
+                    <DropdownMenuItem key={to} asChild>
+                      <Link to={to}>{label}</Link>
+                    </DropdownMenuItem>
+                  ))}
+                  <DropdownMenuSeparator />
+                  <DropdownMenuItem onClick={handleLogout}>
+                    <LogOut />
+                    Sign out
+                  </DropdownMenuItem>
                 </>
               ) : (
                 <>
-                  <div className="flex items-center space-x-2 text-sm text-gray-700">
-                    <User className="h-4 w-4" />
-                    <span className="font-medium">{user?.username}</span>
-                  </div>
-                  {!isLandingPage && (
-                    <Button variant="ghost" size="sm" asChild className="h-10 shrink-0">
-                      <Link to="/dashboard" className="inline-flex items-center justify-center">
-                        Dashboard
-                      </Link>
-                    </Button>
+                  {isLandingPage && (
+                    <>
+                      {landingLinks.map(({ href, label }) => (
+                        <DropdownMenuItem key={href} asChild>
+                          <a href={href}>{label}</a>
+                        </DropdownMenuItem>
+                      ))}
+                      <DropdownMenuSeparator />
+                    </>
                   )}
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    onClick={handleLogout}
-                    className="h-10 shrink-0"
-                  >
-                    <LogOut className="h-4 w-4 mr-2" />
-                    Sign Out
-                  </Button>
+                  <DropdownMenuItem asChild>
+                    <Link to="/login">Sign in</Link>
+                  </DropdownMenuItem>
+                  <DropdownMenuItem asChild>
+                    <Link to="/signup">Create account</Link>
+                  </DropdownMenuItem>
                 </>
               )}
-            </div>
-
-            {/* Mobile Dropdown Menu - Show on smaller than md */}
-            <DropdownMenu>
-              <DropdownMenuTrigger asChild>
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  className="flex md:hidden h-10 w-10 shrink-0 p-0"
-                >
-                  <Menu className="h-5 w-5" />
-                </Button>
-              </DropdownMenuTrigger>
-              <DropdownMenuContent align="end" className="w-56">
-                {/* Navigation Items */}
-                {isLandingPage && (
-                  <>
-                    <DropdownMenuItem asChild>
-                      <a href="#features" className="w-full cursor-pointer">
-                        Features
-                      </a>
-                    </DropdownMenuItem>
-                    <DropdownMenuItem asChild>
-                      <a href="#deployment" className="w-full cursor-pointer">
-                        Deployment
-                      </a>
-                    </DropdownMenuItem>
-                  </>
-                )}
-
-                {/* Separator before auth section */}
-                {isLandingPage && <DropdownMenuSeparator />}
-
-                {/* Authentication Section */}
-                {!isAuthenticated ? (
-                  <>
-                    <DropdownMenuItem asChild>
-                      <Link to="/login" className="w-full cursor-pointer">
-                        Sign In
-                      </Link>
-                    </DropdownMenuItem>
-                    <DropdownMenuItem asChild>
-                      <Link to="/signup" className="w-full font-semibold cursor-pointer">
-                        Sign Up
-                      </Link>
-                    </DropdownMenuItem>
-                  </>
-                ) : (
-                  <>
-                    <DropdownMenuItem disabled className="flex items-center opacity-70">
-                      <User className="h-4 w-4 mr-2" />
-                      <span className="font-medium">{user?.username}</span>
-                    </DropdownMenuItem>
-                    {!isLandingPage && (
-                      <DropdownMenuItem asChild>
-                        <Link to="/dashboard" className="w-full cursor-pointer">
-                          Dashboard
-                        </Link>
-                      </DropdownMenuItem>
-                    )}
-                    <DropdownMenuSeparator />
-                    <DropdownMenuItem onClick={handleLogout} className="text-red-600 focus:text-red-600 cursor-pointer">
-                      <LogOut className="h-4 w-4 mr-2" />
-                      Sign Out
-                    </DropdownMenuItem>
-                  </>
-                )}
-              </DropdownMenuContent>
-            </DropdownMenu>
-          </div>
+            </DropdownMenuContent>
+          </DropdownMenu>
         </div>
       </div>
     </header>

@@ -4,7 +4,7 @@
   "version": "0.0.0",
   "type": "module",
   "author": "MELEK Abderrahmane",
-  "description": "EasyTP Server - Modern Kubernetes Platform on Hetzner Cloud for labs and storage management",
+  "description": "EasyTP frontend: desktop lab apps in the browser, running on k3s",
   "scripts": {
     "dev": "vite",
     "build": "tsc -b && vite build",
@@ -12,6 +12,9 @@
     "preview": "vite preview"
   },
   "dependencies": {
+    "@fontsource-variable/geist": "^5.3.1",
+    "@fontsource-variable/geist-mono": "^5.3.1",
+    "@fontsource-variable/sora": "^5.3.1",
     "@hookform/resolvers": "^5.2.2",
     "@marsidev/react-turnstile": "^1.4.2",
     "@radix-ui/react-alert-dialog": "^1.1.15",

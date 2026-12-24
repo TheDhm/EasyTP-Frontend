@@ -1,17 +1,12 @@
-import { Layout } from '@/components/layout/Layout';
 import { Card } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Link } from 'react-router-dom';
 import { useAuthStore } from '@/store/auth';
-import { useDashboard } from '@/hooks/use-api';
-import {
-  Activity,
-  Server,
-  FileText,
-  HardDrive,
-  Loader2,
-  Info
-} from 'lucide-react';
+import { useApps, useDashboard } from '@/hooks/use-api';
+import type { User } from '@/types/api';
+import { getAppIdentity } from '@/components/apps/app-identity';
+import { AppStatus } from '@/components/apps/AppStatus';
+import { AppTile } from '@/components/apps/AppTile';
 
 // Helper function to convert role codes to display names
 const getRoleDisplayName = (role?: string) => {
@@ -31,176 +26,174 @@ const getRoleDisplayName = (role?: string) => {
 export default function Dashboard() {
   const { user } = useAuthStore();
   const { data: dashboard, isLoading, error } = useDashboard();
-
-  if (isLoading) {
-    return (
-      <Layout>
-        <div className="flex items-center justify-center min-h-[400px]">
-          <Loader2 className="h-8 w-8 animate-spin" />
-        </div>
-      </Layout>
-    );
-  }
-
-  if (error) {
-    return (
-      <Layout>
-        <div className="text-center py-8">
-          <p className="text-red-600 dark:text-red-400">
-            Failed to load dashboard data
-          </p>
-        </div>
-      </Layout>
-    );
-  }
+  const { data: apps, isLoading: appsLoading, error: appsError } = useApps();
 
   const isAdmin = user?.role === 'ADMIN' || user?.role === 'A';
   const isTeacher = user?.role === 'TEACHER' || user?.role === 'T';
+  // Teachers and admins work in the shared folder, which has no quota: the backend
+  // never updates storage_used for them.
+  const isStaff = isAdmin || isTeacher;
+
+  const runningCount = apps?.filter((app) => app.status === 'running').length ?? 0;
+  const fileCount = dashboard?.total_files || 0;
+  // The backend sends the quota with the user, but the shared User type doesn't list it
+  const uploadLimit = (dashboard?.user as (User & { upload_limit?: number }) | undefined)?.upload_limit;
+  const storagePercent =
+    !isStaff && uploadLimit
+      ? Math.min(100, ((dashboard?.storage_used || 0) / 1024 / 1024 / uploadLimit) * 100)
+      : null;
 
   return (
-    <Layout>
-      <div className="space-y-8">
-        {/* Welcome Section */}
-        <div>
-          <h1 className="text-3xl font-bold text-gray-900 dark:text-white">
-            Welcome back, {user?.username}!
-          </h1>
-          <p className="text-gray-600 dark:text-gray-400 mt-2">
-            {(user?.role === 'GUEST' || user?.role === 'G')
-              ? 'You have guest access to explore the platform.'
-              : `Manage your applications and files from your ${getRoleDisplayName(user?.role).toLowerCase()} dashboard.`
-            }
-          </p>
-        </div>
-
-        {/* Quick Actions */}
-        <div className={`grid grid-cols-1 ${(isAdmin || isTeacher) ? 'md:grid-cols-3' : 'md:grid-cols-2'} gap-6`}>
-          <Card className="p-6 flex flex-col justify-between">
-            <div className="flex items-center space-x-4">
-              <div className="p-3 bg-blue-100 dark:bg-blue-900/20 rounded-lg">
-                <Server className="h-6 w-6 text-blue-600 dark:text-blue-400" />
-              </div>
-              <div className="flex-1">
-                <h3 className="font-semibold text-gray-900 dark:text-white">
-                  Manage Apps
-                </h3>
-                <p className="text-sm text-gray-600 dark:text-gray-400">
-                  Start, stop, and monitor your applications
-                </p>
-              </div>
-            </div>
-            <Button asChild className="w-full mt-4">
-              <Link to="/apps">Go to Apps</Link>
-            </Button>
-          </Card>
-
-          <Card className="p-6 flex flex-col justify-between">
-            <div className="flex items-center space-x-4">
-              <div className="p-3 bg-green-100 dark:bg-green-900/20 rounded-lg">
-                <FileText className="h-6 w-6 text-green-600 dark:text-green-400" />
-              </div>
-              <div className="flex-1">
-                <h3 className="font-semibold text-gray-900 dark:text-white">
-                  File Explorer
-                </h3>
-                <p className="text-sm text-gray-600 dark:text-gray-400">
-                  Upload, download, and manage files
-                </p>
-              </div>
-            </div>
-            <Button asChild variant="outline" className="w-full mt-4">
-              <Link to="/files">Browse Files</Link>
-            </Button>
-          </Card>
-
-          {/* Show usage stats for admins/teachers */}
-          {(isAdmin || isTeacher) && (
-            <Card className="p-6 flex flex-col justify-between">
-              <div className="flex items-center space-x-4">
-                <div className="p-3 bg-purple-100 dark:bg-purple-900/20 rounded-lg">
-                  <Activity className="h-6 w-6 text-purple-600 dark:text-purple-400" />
-                </div>
-                <div className="flex-1">
-                  <h3 className="font-semibold text-gray-900 dark:text-white">
-                    System Stats
-                  </h3>
-                  <p className="text-sm text-gray-600 dark:text-gray-400">
-                    Monitor system usage and User Activities
-                  </p>
-                </div>
-              </div>
-              <Button asChild variant="outline" className="w-full mt-4">
-                <Link to="/admin/activities">View Stats</Link>
-              </Button>
-            </Card>
-          )}
-        </div>
-
-        {/* Shared Storage Info */}
-        <Card className="p-4 bg-blue-50 dark:bg-blue-900/10 border-blue-200 dark:border-blue-800">
-          <div className="flex items-center space-x-3">
-            <div className="p-2 bg-blue-100 dark:bg-blue-900/20 rounded-lg">
-              <Info className="h-5 w-5 text-blue-600 dark:text-blue-400" />
-            </div>
-            <div className="flex-1">
-              <p className="text-sm font-medium text-blue-900 dark:text-blue-100">
-                Shared Storage
-              </p>
-              <p className="text-sm text-blue-700 dark:text-blue-300 mt-1">
-                Files in your storage are shared with your applications. Any files you upload or create will be accessible from within your running apps.
-              </p>
-            </div>
-          </div>
-        </Card>
-
-        {/* Dashboard Data */}
-        {dashboard && (
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-            <Card className="p-6">
-              <div className="flex items-center justify-between">
-                <div>
-                  <p className="text-sm font-medium text-gray-600 dark:text-gray-400">
-                    Running Apps
-                  </p>
-                  <p className="text-2xl font-bold text-gray-900 dark:text-white">
-                    {dashboard.running_apps || 0}
-                  </p>
-                </div>
-                <Server className="h-8 w-8 text-blue-500" />
-              </div>
-            </Card>
-
-            <Card className="p-6">
-              <div className="flex items-center justify-between">
-                <div>
-                  <p className="text-sm font-medium text-gray-600 dark:text-gray-400">
-                    Total Files
-                  </p>
-                  <p className="text-2xl font-bold text-gray-900 dark:text-white">
-                    {dashboard.total_files || 0}
-                  </p>
-                </div>
-                <FileText className="h-8 w-8 text-green-500" />
-              </div>
-            </Card>
-
-            <Card className="p-6">
-              <div className="flex items-center justify-between">
-                <div>
-                  <p className="text-sm font-medium text-gray-600 dark:text-gray-400">
-                    Storage Used
-                  </p>
-                  <p className="text-2xl font-bold text-gray-900 dark:text-white">
-                    {dashboard.storage_used ? `${Math.round(dashboard.storage_used / 1024 / 1024)}MB` : '0MB'}
-                  </p>
-                </div>
-                <HardDrive className="h-8 w-8 text-purple-500" />
-              </div>
-            </Card>
-          </div>
-        )}
-
+    <div className="space-y-10 py-8 sm:py-12">
+      <title>Dashboard | EasyTP</title>
+      <div>
+        <h1 className="text-3xl font-bold sm:text-4xl">Dashboard</h1>
+        <p className="mt-3 text-muted-foreground">
+          Signed in as <span className="break-all text-foreground">{user?.username}</span> (
+          {getRoleDisplayName(user?.role).toLowerCase()})
+        </p>
       </div>
-    </Layout>
+
+      <section aria-labelledby="apps-heading" className="space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
+          <div className="flex items-baseline gap-3">
+            <h2 id="apps-heading" className="text-xl font-bold">
+              Apps
+            </h2>
+            {runningCount > 0 && (
+              <p className="text-sm font-semibold tabular-nums text-highlight">
+                {runningCount} running
+              </p>
+            )}
+          </div>
+          <Button asChild>
+            <Link to="/apps">Go to apps</Link>
+          </Button>
+        </div>
+
+        {appsLoading ? (
+          <p role="status" className="py-6 text-sm text-muted-foreground">
+            Loading apps...
+          </p>
+        ) : appsError ? (
+          <p role="alert" className="rounded-xl bg-destructive/10 px-4 py-3 text-sm text-destructive">
+            Couldn't load your apps. Reload the page to try again.
+          </p>
+        ) : !apps || apps.length === 0 ? (
+          <p className="text-sm text-muted-foreground">
+            Your account doesn't have access to any apps yet. Ask your administrator to add you to a
+            group.
+          </p>
+        ) : (
+          <ul className={`grid gap-4 sm:grid-cols-2 ${apps.length > 2 ? 'lg:grid-cols-3' : ''}`}>
+            {apps.map((app, i) => (
+              <li key={app.id}>
+                <Link
+                  to="/apps"
+                  className="flex items-center gap-4 rounded-2xl border bg-card p-3 outline-none transition-colors hover:border-foreground/40 focus-visible:ring-2 focus-visible:ring-ring"
+                >
+                  <AppTile
+                    name={app.name}
+                    index={i}
+                    isRunning={app.status === 'running'}
+                    className="h-20 w-28 shrink-0 p-3"
+                  />
+                  <span className="min-w-0 space-y-2">
+                    <span className="block font-semibold break-words">
+                      {getAppIdentity(app.name, i).label}
+                    </span>
+                    <AppStatus status={app.status} />
+                  </span>
+                </Link>
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
+
+      <section aria-labelledby="files-heading" className="space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
+          <h2 id="files-heading" className="text-xl font-bold">
+            {isStaff ? 'Shared folder' : 'Files'}
+          </h2>
+          <Button asChild variant="outline">
+            <Link to="/files">Browse files</Link>
+          </Button>
+        </div>
+        <Card className="gap-4 p-5" aria-busy={isLoading}>
+          {error ? (
+            <p role="alert" className="text-sm text-destructive">
+              Couldn't load your file usage. Reload the page to try again.
+            </p>
+          ) : (
+            <p className="font-medium tabular-nums">
+              {!dashboard
+                ? 'Loading...'
+                : fileCount === 0
+                  ? 'No files yet'
+                  : `${fileCount} file${fileCount === 1 ? '' : 's'}`}
+              {storagePercent !== null && fileCount > 0 && (
+                <span className="font-normal text-muted-foreground">
+                  , {Math.round(storagePercent)}% of your storage used
+                </span>
+              )}
+            </p>
+          )}
+          {storagePercent !== null && (
+            <div
+              role="progressbar"
+              aria-label="Storage used"
+              aria-valuemin={0}
+              aria-valuemax={100}
+              aria-valuenow={Math.round(storagePercent)}
+              className="h-2 overflow-hidden rounded-full bg-muted"
+            >
+              <div
+                className={`h-full rounded-full ${
+                  storagePercent >= 90
+                    ? 'bg-destructive'
+                    : storagePercent >= 70
+                      ? 'bg-warning'
+                      : 'bg-pop-1'
+                }`}
+                style={{ width: `${storagePercent}%` }}
+              />
+            </div>
+          )}
+          <p className="text-sm text-muted-foreground">
+            {isStaff ? (
+              <>
+                Students can read these files, but not change them, from inside their apps at{' '}
+                <code className="font-mono text-foreground">/data/readonly</code>.
+              </>
+            ) : (
+              <>
+                Your files are available inside your running apps at{' '}
+                <code className="font-mono text-foreground">/data/myData</code>.
+              </>
+            )}
+          </p>
+        </Card>
+      </section>
+
+      {isAdmin && (
+        <section
+          aria-labelledby="activity-heading"
+          className="flex flex-wrap items-center justify-between gap-x-4 gap-y-3 border-t pt-8"
+        >
+          <div>
+            <h2 id="activity-heading" className="text-xl font-bold">
+              User activity
+            </h2>
+            <p className="mt-1 text-sm text-muted-foreground">
+              Sign-ins, app starts and stops, and file changes for all users.
+            </p>
+          </div>
+          <Button asChild variant="outline">
+            <Link to="/admin/activities">View log</Link>
+          </Button>
+        </section>
+      )}
+    </div>
   );
 }

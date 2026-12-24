@@ -79,15 +79,15 @@ export const useStartApp = () => {
 
   return useMutation({
     mutationFn: (appName: string) => apiClient.startApp(appName),
-    onSuccess: (data: any, appName) => {
+    onSuccess: (data, appName) => {
       // Optimistically update the app status immediately with new granular fields
-      queryClient.setQueryData(queryKeys.apps, (oldData: any) => {
+      queryClient.setQueryData(queryKeys.apps, (oldData: App[] | undefined) => {
         // Ensure oldData exists and is an array (transformed data)
         if (!oldData || !Array.isArray(oldData)) {
           return oldData;
         }
 
-        const updatedApps = oldData.map((app: any) => {
+        const updatedApps = oldData.map((app) => {
           if (app.id === appName) {
             return {
               ...app,

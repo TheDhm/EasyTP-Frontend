@@ -101,7 +101,7 @@ export interface UserActivity {
   ip_address?: string;
   country?: string;
   user_agent?: string;
-  details: Record<string, any>;
+  details: Record<string, string | undefined>;
 }
 
 export interface UsageStatsResponse {
@@ -116,7 +116,7 @@ export interface UsageStatsResponse {
     next_page_number?: number;
     previous_page_number?: number;
   };
-  filters: Record<string, any>;
+  filters: Record<string, unknown>;
 }
 
 // Authentication Types
@@ -157,5 +157,5 @@ export interface TokenRefreshResponse {
 export interface APIError {
   message: string;
   status: number;
-  details?: Record<string, any>;
+  details?: Record<string, unknown>;
 }

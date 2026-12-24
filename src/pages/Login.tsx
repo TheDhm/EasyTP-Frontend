@@ -9,6 +9,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Card } from '@/components/ui/card';
 import { useAuthStore } from '@/store/auth';
+import { isDark } from '@/lib/theme';
 import { Loader2 } from 'lucide-react';
 
 const loginSchema = z.object({
@@ -25,6 +26,8 @@ export default function Login() {
   const { login, continueAsGuest, isLoading } = useAuthStore();
   const [error, setError] = useState<string | null>(null);
   const [turnstileToken, setTurnstileToken] = useState<string | null>(null);
+  // Fixed at mount: changing the widget's theme resets it and voids the token.
+  const [turnstileTheme] = useState<'dark' | 'light'>(() => (isDark() ? 'dark' : 'light'));
   const turnstileRef = useRef<TurnstileInstance>(null);
 
   const {
@@ -68,27 +71,28 @@ export default function Login() {
   };
 
   return (
-    <div className="min-h-screen bg-gradient-to-br from-blue-50 to-indigo-100 dark:from-gray-900 dark:to-gray-800 flex items-center justify-center p-4">
-      <Card className="w-full max-w-md p-6">
-        <div className="text-center mb-6">
-          <h1 className="text-2xl font-bold">Login to EasyTP Server</h1>
-          <p className="text-gray-600 dark:text-gray-400 mt-2">
-            {isGuest ? 'Continue as guest' : 'Enter your credentials to continue'}
+    <div className="grid min-h-[calc(100svh-4rem)] place-items-center py-10">
+      <title>Sign in | EasyTP</title>
+      {/* Narrow gutters on phones: the Turnstile widget needs 300px */}
+      <Card className="w-full max-w-md gap-0 p-4 max-sm:-mx-2 max-sm:w-[calc(100%+1rem)] sm:p-8">
+        <div className="mb-8">
+          <h1 className="text-3xl font-bold tracking-tight">{isGuest ? 'Continue as guest' : 'Sign in'}</h1>
+          <p className="mt-2 text-muted-foreground">
+            {isGuest
+              ? 'No sign-up needed. Your guest account and its files are deleted when you sign out.'
+              : 'Use your EasyTP username and password.'}
           </p>
         </div>
 
         {error && (
-          <div className="bg-red-50 dark:bg-red-900/20 text-red-600 dark:text-red-400 p-3 rounded-md mb-6 text-sm">
+          <div role="alert" className="mb-6 rounded-lg border border-destructive/40 bg-destructive/10 p-3 text-sm text-destructive">
             {error}
           </div>
         )}
 
         {isGuest ? (
-          <div className="space-y-4">
-            <p className="text-sm text-gray-600 dark:text-gray-400 text-center">
-              Guest access provides limited functionality for exploring the platform.
-            </p>
-            <div className="flex justify-center">
+          <div className="space-y-5">
+            <div>
               <Turnstile
                 ref={turnstileRef}
                 siteKey={import.meta.env.VITE_TURNSTILE_SITE_KEY}
@@ -98,38 +102,41 @@ export default function Login() {
                   setTurnstileToken(null);
                 }}
                 onExpire={() => setTurnstileToken(null)}
-                options={{ theme: 'auto', size: 'normal' }}
+                options={{ theme: turnstileTheme, size: 'flexible' }}
               />
             </div>
             <Button
               onClick={handleGuestLogin}
+              size="lg"
               className="w-full"
               disabled={!turnstileToken || isLoading}
             >
               {isLoading && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
-              Continue as Guest
+              Continue as guest
             </Button>
-            <div className="text-center">
+            <div className="text-sm">
               <Link
                 to="/login"
-                className="text-sm text-blue-600 hover:text-blue-500"
+                className="rounded-sm font-medium text-primary underline underline-offset-4 outline-none hover:no-underline focus-visible:ring-2 focus-visible:ring-ring"
               >
-                Have an account? Login here
+                Sign in with an account
               </Link>
             </div>
           </div>
         ) : (
-          <form onSubmit={handleSubmit(onSubmit)} className="space-y-4">
+          <form onSubmit={handleSubmit(onSubmit)} className="space-y-5">
             <div>
               <Label htmlFor="username">Username</Label>
               <Input
                 id="username"
+                autoComplete="username"
+                aria-invalid={!!errors.username}
                 type="text"
                 {...register('username')}
-                className="mt-1"
+                className="mt-2"
               />
               {errors.username && (
-                <p className="text-sm text-red-600 mt-1">
+                <p className="mt-1.5 text-sm text-destructive">
                   {errors.username.message}
                 </p>
               )}
@@ -139,18 +146,20 @@ export default function Login() {
               <Label htmlFor="password">Password</Label>
               <Input
                 id="password"
+                autoComplete="current-password"
+                aria-invalid={!!errors.password}
                 type="password"
                 {...register('password')}
-                className="mt-1"
+                className="mt-2"
               />
               {errors.password && (
-                <p className="text-sm text-red-600 mt-1">
+                <p className="mt-1.5 text-sm text-destructive">
                   {errors.password.message}
                 </p>
               )}
             </div>
 
-            <div className="flex justify-center">
+            <div>
               <Turnstile
                 ref={turnstileRef}
                 siteKey={import.meta.env.VITE_TURNSTILE_SITE_KEY}
@@ -160,40 +169,31 @@ export default function Login() {
                   setTurnstileToken(null);
                 }}
                 onExpire={() => setTurnstileToken(null)}
-                options={{ theme: 'auto', size: 'normal' }}
+                options={{ theme: turnstileTheme, size: 'flexible' }}
               />
             </div>
 
-            <Button type="submit" className="w-full" disabled={!turnstileToken || isLoading}>
+            <Button type="submit" size="lg" className="w-full" disabled={!turnstileToken || isLoading}>
               {isLoading && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
-              Login
+              Sign in
             </Button>
 
-            <div className="space-y-3 text-center text-sm">
+            <div className="flex flex-wrap gap-x-6 gap-y-3 text-sm">
               <Link
                 to="/signup"
-                className="text-blue-600 hover:text-blue-500 block"
+                className="rounded-sm font-medium text-primary underline underline-offset-4 outline-none hover:no-underline focus-visible:ring-2 focus-visible:ring-ring"
               >
-                Don't have an account? Sign up
+                Create an account
               </Link>
               <Link
                 to="/login?guest=true"
-                className="text-gray-600 hover:text-gray-500 block"
+                className="rounded-sm font-medium text-primary underline underline-offset-4 outline-none hover:no-underline focus-visible:ring-2 focus-visible:ring-ring"
               >
-                Continue as Guest
+                Continue as guest
               </Link>
             </div>
           </form>
         )}
-
-        <div className="mt-6 text-center">
-          <Link
-            to="/"
-            className="text-sm text-gray-600 hover:text-gray-500"
-          >
-            ← Back to Home
-          </Link>
-        </div>
       </Card>
     </div>
   );

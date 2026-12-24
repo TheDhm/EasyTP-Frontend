@@ -9,6 +9,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Card } from '@/components/ui/card';
 import { useAuthStore } from '@/store/auth';
+import { isDark } from '@/lib/theme';
 import { Loader2 } from 'lucide-react';
 
 // List of reserved usernames (keep in sync with backend)
@@ -47,6 +48,8 @@ export default function Signup() {
   const { signup, isLoading } = useAuthStore();
   const [error, setError] = useState<string | null>(null);
   const [turnstileToken, setTurnstileToken] = useState<string | null>(null);
+  // Fixed at mount: changing the widget's theme resets it and voids the token.
+  const [turnstileTheme] = useState<'dark' | 'light'>(() => (isDark() ? 'dark' : 'light'));
   const turnstileRef = useRef<TurnstileInstance>(null);
 
   const {
@@ -80,32 +83,36 @@ export default function Signup() {
   };
 
   return (
-    <div className="min-h-screen bg-gradient-to-br from-blue-50 to-indigo-100 dark:from-gray-900 dark:to-gray-800 flex items-center justify-center p-4">
-      <Card className="w-full max-w-md p-8">
-        <div className="text-center mb-8">
-          <h1 className="text-2xl font-bold">Join EasyTP Server</h1>
-          <p className="text-gray-600 dark:text-gray-400 mt-2">
-            Create your account to get started
+    <div className="grid min-h-[calc(100svh-4rem)] place-items-center py-10">
+      <title>Create account | EasyTP</title>
+      {/* Narrow gutters on phones: the Turnstile widget needs 300px */}
+      <Card className="w-full max-w-md gap-0 p-4 max-sm:-mx-2 max-sm:w-[calc(100%+1rem)] sm:p-8">
+        <div className="mb-8">
+          <h1 className="text-3xl font-bold tracking-tight">Create an account</h1>
+          <p className="mt-2 text-muted-foreground">
+            New accounts are student accounts.
           </p>
         </div>
 
         {error && (
-          <div className="bg-red-50 dark:bg-red-900/20 text-red-600 dark:text-red-400 p-3 rounded-md mb-6 text-sm">
+          <div role="alert" className="mb-6 rounded-lg border border-destructive/40 bg-destructive/10 p-3 text-sm text-destructive">
             {error}
           </div>
         )}
 
-        <form onSubmit={handleSubmit(onSubmit)} className="space-y-6">
+        <form onSubmit={handleSubmit(onSubmit)} className="space-y-5">
           <div>
             <Label htmlFor="username">Username</Label>
             <Input
               id="username"
+              autoComplete="username"
+              aria-invalid={!!errors.username}
               type="text"
               {...register('username')}
-              className="mt-1"
+              className="mt-2"
             />
             {errors.username && (
-              <p className="text-sm text-red-600 mt-1">
+              <p className="mt-1.5 text-sm text-destructive">
                 {errors.username.message}
               </p>
             )}
@@ -115,12 +122,14 @@ export default function Signup() {
             <Label htmlFor="email">Email</Label>
             <Input
               id="email"
+              autoComplete="email"
+              aria-invalid={!!errors.email}
               type="email"
               {...register('email')}
-              className="mt-1"
+              className="mt-2"
             />
             {errors.email && (
-              <p className="text-sm text-red-600 mt-1">
+              <p className="mt-1.5 text-sm text-destructive">
                 {errors.email.message}
               </p>
             )}
@@ -130,33 +139,37 @@ export default function Signup() {
             <Label htmlFor="password">Password</Label>
             <Input
               id="password"
+              autoComplete="new-password"
+              aria-invalid={!!errors.password}
               type="password"
               {...register('password')}
-              className="mt-1"
+              className="mt-2"
             />
             {errors.password && (
-              <p className="text-sm text-red-600 mt-1">
+              <p className="mt-1.5 text-sm text-destructive">
                 {errors.password.message}
               </p>
             )}
           </div>
 
           <div>
-            <Label htmlFor="confirmPassword">Confirm Password</Label>
+            <Label htmlFor="confirmPassword">Confirm password</Label>
             <Input
               id="confirmPassword"
+              autoComplete="new-password"
+              aria-invalid={!!errors.confirmPassword}
               type="password"
               {...register('confirmPassword')}
-              className="mt-1"
+              className="mt-2"
             />
             {errors.confirmPassword && (
-              <p className="text-sm text-red-600 mt-1">
+              <p className="mt-1.5 text-sm text-destructive">
                 {errors.confirmPassword.message}
               </p>
             )}
           </div>
 
-          <div className="flex justify-center">
+          <div>
             <Turnstile
               ref={turnstileRef}
               siteKey={import.meta.env.VITE_TURNSTILE_SITE_KEY}
@@ -166,33 +179,24 @@ export default function Signup() {
                 setTurnstileToken(null);
               }}
               onExpire={() => setTurnstileToken(null)}
-              options={{ theme: 'auto', size: 'normal' }}
+              options={{ theme: turnstileTheme, size: 'flexible' }}
             />
           </div>
 
-          <Button type="submit" className="w-full" disabled={!turnstileToken || isLoading}>
+          <Button type="submit" size="lg" className="w-full" disabled={!turnstileToken || isLoading}>
             {isLoading && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
-            Create Account
+            Create account
           </Button>
 
-          <div className="text-center text-sm">
+          <div className="text-sm">
             <Link
               to="/login"
-              className="text-blue-600 hover:text-blue-500"
+              className="rounded-sm font-medium text-primary underline underline-offset-4 outline-none hover:no-underline focus-visible:ring-2 focus-visible:ring-ring"
             >
-              Already have an account? Login
+              Sign in instead
             </Link>
           </div>
         </form>
-
-        <div className="mt-8 text-center">
-          <Link
-            to="/"
-            className="text-sm text-gray-600 hover:text-gray-500"
-          >
-            ← Back to Home
-          </Link>
-        </div>
       </Card>
     </div>
   );
